@@ -60,8 +60,13 @@ export const createSupplier = async (req, res) => {
       });
     }
 
+    // Phone is optional — a blank phone is not stored, and is never a duplicate
+    // (otherwise every supplier after the first one without a phone was rejected)
+    supplierData.phone = String(supplierData.phone ?? '').trim();
+    if (!supplierData.phone) delete supplierData.phone;
+
     // Check for duplicate phone within this company
-    const existingPhone = await Supplier.findOne({
+    const existingPhone = supplierData.phone && await Supplier.findOne({
       phone: supplierData.phone,
       companyId
     });
@@ -77,11 +82,14 @@ export const createSupplier = async (req, res) => {
     const supplier = new Supplier(supplierData);
     await supplier.save();
 
-    // Auto-create ledger entry for the supplier (Due To only — we owe them)
+    // Auto-create the supplier's ledger (we owe them) under the cooperative
+    // "Advance due by Society" (LIABILITY) group — mirror of customers, which
+    // post under "Advance due to Society". Purchases find this ledger by its
+    // linkedEntity, not its type.
     try {
       const dueToLedger = new Ledger({
-        ledgerName: `${supplierData.name} - Due To (${supplierData.supplierId})`,
-        ledgerType: 'Accounts Due To (Sundry Creditors)',
+        ledgerName: `${supplierData.name} (${supplierData.supplierId})`,
+        ledgerType: 'Advance due by Society',
         linkedEntity: {
           entityType: 'Supplier',
           entityId: supplier._id
@@ -90,7 +98,8 @@ export const createSupplier = async (req, res) => {
         openingBalanceType: 'Cr',
         currentBalance: supplierData.openingBalance || 0,
         balanceType: 'Cr',
-        parentGroup: 'Sundry Creditors',
+        parentGroup: 'LIABILITY',
+        voucherType: 'B',
         status: 'Active',
         companyId
       });

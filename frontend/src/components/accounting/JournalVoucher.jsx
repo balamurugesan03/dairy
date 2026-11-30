@@ -289,7 +289,7 @@ const JournalVoucher = () => {
 
   // Ledger options with grouping
   const getLedgerGroup = (ledgerType) => {
-    if (['Cash', 'Bank'].includes(ledgerType)) return 'Cash/Bank';
+    if (['Cash', 'Bank', 'Bank Accounts'].includes(ledgerType)) return 'Bank';
     if (['Party', 'Accounts Due From (Sundry Debtors)', 'Accounts Due To (Sundry Creditors)'].includes(ledgerType)) return 'Party';
     if (['Sales A/c', 'Trade Income', 'Miscellaneous Income'].includes(ledgerType)) return 'Income';
     if (['Purchase A/c', 'Trade Expense', 'Miscellaneous Expense'].includes(ledgerType)) return 'Expense';
@@ -308,16 +308,12 @@ const JournalVoucher = () => {
     const groups = {};
     ledgers
       .filter(l => l.voucherType !== (side === 'receipt' ? 'P' : 'R'))
-      // Journal Voucher is the non-cash adjustment instrument (accruals,
-      // provisions, write-offs, inter-ledger transfers) — Cash/Bank ledgers
-      // are excluded so it can never be used to simulate a Receipt or
-      // Payment and bypass their def_voucher_type (R/P/B) checks. Use
-      // Receipt, Payment, or Contra for anything that actually moves cash.
-      // Backend enforces the same rule in createVoucher. Matches all four
-      // Cash/Bank ledgerType spellings used across this codebase (legacy
-      // 'Cash'/'Bank' from auto-created ledgers, formal 'Cash in Hand'/
-      // 'Bank Accounts' from the seeded Account Groups).
-      .filter(l => !['Cash', 'Bank', 'Cash in Hand', 'Bank Accounts'].includes(l.ledgerType))
+      // Adjustment Entry is the non-cash book: Cash ledgers are excluded
+      // (anything touching Cash in Hand belongs to Cash Book Entry), but
+      // Bank ledgers are listed — bank transfers, bank charges, interest
+      // credited etc. are Adjustment-book entries. The R/P side rule above
+      // still applies to them; backend enforces both rules.
+      .filter(l => !['Cash', 'Cash in Hand'].includes(l.ledgerType))
       .forEach(l => {
         const group = getLedgerGroup(l.ledgerType);
         if (!groups[group]) groups[group] = [];

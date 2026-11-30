@@ -125,8 +125,18 @@ export const createVoucher = async (req, res) => {
     // of restricting *which* ledger a Journal touches, we simply forbid it
     // from ever touching Cash/Bank, which is what actually makes it a
     // "Journal" instead of a Receipt/Payment/Contra in the first place.
+    //
+    // Exception: the manual Adjustment Entry screen may use Bank ledgers
+    // (bank-to-party transfers, bank charges, interest credited, etc. are
+    // Adjustment-book entries). Cash is still blocked — anything touching
+    // Cash in Hand belongs to Cash Book Entry. The R/P side rule is enforced
+    // on every leg of an Adjustment Entry by adjustmentSideError below.
     if (voucherData.voucherType === 'Journal') {
-      const CASH_BANK_TYPES = ['Cash', 'Bank', 'Cash in Hand', 'Bank Accounts'];
+      const isManualAdjEntry = voucherData.entrySource === 'AdjustmentEntry'
+        && (!voucherData.referenceType || voucherData.referenceType === 'Manual');
+      const CASH_BANK_TYPES = isManualAdjEntry
+        ? ['Cash', 'Cash in Hand']
+        : ['Cash', 'Bank', 'Cash in Hand', 'Bank Accounts'];
       const journalLedgerIds = voucherData.entries.map(e => e.ledgerId);
       const journalLedgers = await Ledger.find({
         _id: { $in: journalLedgerIds },
@@ -477,7 +487,10 @@ export const updateVoucher = async (req, res) => {
     }
 
     if (voucher.voucherType === 'Journal') {
-      const CASH_BANK_TYPES = ['Cash', 'Bank', 'Cash in Hand', 'Bank Accounts'];
+      // Manual Adjustment Entry may use Bank ledgers (see createVoucher); Cash never.
+      const CASH_BANK_TYPES = voucher.entrySource === 'AdjustmentEntry'
+        ? ['Cash', 'Cash in Hand']
+        : ['Cash', 'Bank', 'Cash in Hand', 'Bank Accounts'];
       const journalLedgerIds = entries.map(e => e.ledgerId);
       const journalLedgers = await Ledger.find({ _id: { $in: journalLedgerIds }, companyId: req.companyId }).select('ledgerName ledgerType');
       const cashOrBankLedger = journalLedgers.find(l => CASH_BANK_TYPES.includes(l.ledgerType));
@@ -567,7 +580,11 @@ export const getOutstandingReport = async (req, res) => {
   try {
     const ledgers = await Ledger.find({
       companyId: req.companyId,
-      ledgerType: { $in: ['Party', 'Accounts Due To (Sundry Creditors)'] },
+      // Supplier ledgers post under 'Advance due by Society' — pick them up by link
+      $or: [
+        { ledgerType: { $in: ['Party', 'Accounts Due To (Sundry Creditors)'] } },
+        { 'linkedEntity.entityType': 'Supplier' }
+      ],
       status: 'Active',
       currentBalance: { $ne: 0 }
     }).sort({ ledgerName: 1 });

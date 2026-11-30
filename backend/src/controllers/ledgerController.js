@@ -293,7 +293,11 @@ export const getOutstandingReport = async (req, res) => {
       'Accounts Due From (Sundry Debtors)'
     ];
 
-    const partyLedgers = await Ledger.find({ companyId, ledgerType: { $in: partyTypes }, status: 'Active' });
+    // Supplier ledgers post under 'Advance due by Society' — pick them up by link
+    const partyLedgers = await Ledger.find({
+      companyId, status: 'Active',
+      $or: [{ ledgerType: { $in: partyTypes } }, { 'linkedEntity.entityType': 'Supplier' }]
+    });
 
     const dateFilter = {};
     if (fromDate) dateFilter.$gte = new Date(fromDate);

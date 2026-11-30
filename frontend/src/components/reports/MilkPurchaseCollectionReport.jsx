@@ -16,11 +16,11 @@ import {
  * Milk Purchase & Sales → Reports → Milk Purchase Report
  *
  * The Daily Collection List's A4 portrait print, for:
- *   • a single date or a from–to date range
+ *   • a single date or a From Date – To Date range (two separate boxes)
  *   • AM / PM / All Shifts (defaults to the current shift: before noon AM, else PM)
  *   • one centre or All Centres
- * All Centres + All Shifts prints every centre's AM and PM collections together,
- * one block per date and shift, with block totals and one grand total.
+ * Every date prints on its own page: its AM and PM blocks, then that date's
+ * total and milk sales summary. A range never gets a combined summary.
  */
 
 const ALL = 'ALL';
@@ -50,7 +50,8 @@ const MilkPurchaseCollectionReport = () => {
 
   const [dateMode, setDateMode] = useState('single');
   const [date, setDate]         = useState(new Date());
-  const [range, setRange]       = useState([dayjs().startOf('month').toDate(), new Date()]);
+  const [fromDate, setFromDate] = useState(dayjs().startOf('month').toDate());
+  const [toDate, setToDate]     = useState(new Date());
   const [shift, setShift]       = useState(currentShift);
   const [center, setCenter]     = useState(ALL);
   const [centers, setCenters]   = useState([]);
@@ -69,7 +70,7 @@ const MilkPurchaseCollectionReport = () => {
 
   const [from, to] = dateMode === 'single'
     ? [date, date]
-    : [range?.[0] || null, range?.[1] || null];
+    : [fromDate || null, toDate || null];
   const fromISO = from ? dayjs(from).format('YYYY-MM-DD') : null;
   const toISO   = to   ? dayjs(to).format('YYYY-MM-DD')   : null;
 
@@ -109,26 +110,35 @@ const MilkPurchaseCollectionReport = () => {
   const shiftLabel  = shift === ALL ? 'All Shifts (AM & PM)' : `${shift} Shift`;
   const centerLabel = center === ALL ? 'All Centres' : (centers.find(c => c.value === center)?.label || 'Centre');
 
-  // ── Sections: one per date + shift (AM before PM), farmers in number order ─
-  const sections = useMemo(() => {
-    const groups = new Map();
-    records.forEach((r) => {
-      const d = dayjs(r.date).format('YYYY-MM-DD');
-      const key = `${d}|${r.shift === 'PM' ? 'PM' : 'AM'}`;
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(r);
-    });
-    const keys = [...groups.keys()].sort();
-    if (keys.length <= 1) return [{ records: [...records].sort(byFarmerNumber) }];
-    return keys.map((k) => {
-      const [d, s] = k.split('|');
-      return { heading: `${dayjs(d).format('DD/MM/YYYY')} — ${s} Shift`, records: groups.get(k).sort(byFarmerNumber) };
-    });
-  }, [records]);
+  // ── Days: one page per date — its AM / PM blocks (farmers in number order),
+  // then that date's own total and milk sales summary. No combined summary. ─
+  const days = useMemo(() => {
+    const dayKey = (d) => dayjs(d).format('YYYY-MM-DD');
+    const byDay = new Map();
+    const dayOf = (d) => {
+      if (!byDay.has(d)) byDay.set(d, { AM: [], PM: [], sales: [] });
+      return byDay.get(d);
+    };
+    records.forEach((r) => dayOf(dayKey(r.date))[r.shift === 'PM' ? 'PM' : 'AM'].push(r));
+    sales.forEach((s) => dayOf(dayKey(s.date)).sales.push(s));
 
-  const salesSummary = useMemo(() => summariseMilkSales(sales), [sales]);
+    const keys = [...byDay.keys()].sort();
+    if (!keys.length) {
+      return [{ dateLabel, sections: [{ records: [] }], salesSummary: summariseMilkSales([]) }];
+    }
+    return keys.map((d) => {
+      const g = byDay.get(d);
+      const label = dayjs(d).format('DD/MM/YYYY');
+      const shifts = ['AM', 'PM'].filter((s) => g[s].length);
+      const sections = shifts.length <= 1
+        ? [{ records: [...g.AM, ...g.PM].sort(byFarmerNumber) }]
+        : shifts.map((s) => ({ heading: `${label} — ${s} Shift`, records: g[s].sort(byFarmerNumber) }));
+      return { dateLabel: label, sections, salesSummary: summariseMilkSales(g.sales) };
+    });
+  }, [records, sales, dateLabel]);
+
   const printOpts = {
-    society, title: 'Milk Purchase Report', sections, dateLabel, shiftLabel, centerLabel, salesSummary,
+    society, title: 'Milk Purchase Report', days, shiftLabel, centerLabel,
   };
   const previewHtml = loadedFor ? buildMilkPurchasePrintHtml({ ...printOpts, autoPrint: false }) : '';
 
@@ -187,11 +197,18 @@ const MilkPurchaseCollectionReport = () => {
               size="xs" radius="sm" leftSection={<IconCalendar size={14} />} style={{ minWidth: 150 }}
             />
           ) : (
-            <DatePickerInput
-              type="range" label="From – To Date" value={range} onChange={setRange} valueFormat="DD/MM/YYYY"
-              size="xs" radius="sm" leftSection={<IconCalendar size={14} />} style={{ minWidth: 230 }}
-              allowSingleDateInRange
-            />
+            <>
+              <DatePickerInput
+                label="From Date" value={fromDate} onChange={setFromDate} valueFormat="DD/MM/YYYY"
+                maxDate={toDate || undefined}
+                size="xs" radius="sm" leftSection={<IconCalendar size={14} />} style={{ minWidth: 150 }}
+              />
+              <DatePickerInput
+                label="To Date" value={toDate} onChange={setToDate} valueFormat="DD/MM/YYYY"
+                minDate={fromDate || undefined}
+                size="xs" radius="sm" leftSection={<IconCalendar size={14} />} style={{ minWidth: 150 }}
+              />
+            </>
           )}
           <Select
             label="Shift" data={SHIFT_OPTIONS} value={shift} onChange={(v) => setShift(v || currentShift())}
