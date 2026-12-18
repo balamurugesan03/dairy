@@ -16,6 +16,9 @@ const makeDefault = () => ({
   dairyDevelopmentUnit:          '',
   nameOfSociety:                 '',
   dateOfInspection:              TODAY,
+  // Financial Year for the "Previous Year" sections: '2025' = 2025-26, 'all' = all years.
+  // '' = let the server pick the year before the inspection date.
+  financialYear:                 '',
   membersMillingCount:           '',
   membersMilkQty:                '',
   nonMembersMillingCount:        '',
@@ -95,6 +98,16 @@ const makeDefault = () => ({
   dailyWrittenDownCompletionDate:    '',
   societyWrittenRecordsDate:         '',
 });
+
+// All, then every financial year from next year back to 2000-01
+const FY_OPTIONS = (() => {
+  const now = new Date();
+  const cur = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+  const list = [{ value: 'all', label: 'All' }];
+  for (let y = cur; y >= 2000; y -= 1) list.push({ value: String(y), label: `${y}-${String(y + 1).slice(-2)}` });
+  return list;
+})();
+const fyLabel = (v) => FY_OPTIONS.find(o => o.value === v)?.label || v || '';
 
 const n = (v) => parseFloat(v) || 0;
 const fmt = (v) => {
@@ -185,7 +198,7 @@ export default function InspectionReport() {
     const out = { ...def };
     Object.keys(def).forEach(k => {
       if (src[k] !== undefined && src[k] !== null) {
-        out[k] = k === 'dateOfInspection'
+        out[k] = (k === 'dateOfInspection' || k === 'financialYear')
           ? String(src[k]).slice(0, 10)
           : (src[k] === 0 ? '0' : String(src[k]));
       }
@@ -194,12 +207,13 @@ export default function InspectionReport() {
   }, []);
 
   // ── Load from API (auto-populates from dairy data) ─────────────────────────
-  const loadFromDB = useCallback(async (silent = false) => {
+  // fyOverride: the year just picked in the Financial Year dropdown
+  const loadFromDB = useCallback(async (silent = false, fyOverride) => {
     if (!form.dateOfInspection) return;
     setLoading(true);
     if (!silent) setMsg({ type: '', text: '' });
     try {
-      const res = await reportAPI.getInspectionReport({ date: form.dateOfInspection });
+      const res = await reportAPI.getInspectionReport({ date: form.dateOfInspection, ...(fyOverride ? { fy: fyOverride } : {}) });
       if (!res.success) throw new Error(res.message || 'Load failed');
       const loaded = populate(res.data);
       setSavedId(res.data?._id || null);
@@ -228,6 +242,19 @@ export default function InspectionReport() {
   // Auto-load whenever date changes
   useEffect(() => { loadFromDB(true); }, [form.dateOfInspection]); // eslint-disable-line
 
+  // Financial Year picked → reload the Previous Year sections for that year
+  const changeFy = (v) => {
+    if (!v) return;
+    setF('financialYear', v);
+    loadFromDB(true, v);
+  };
+  const fySelect = (className) => (
+    <select className={className} value={form.financialYear || ''} onChange={e => changeFy(e.target.value)}>
+      {!form.financialYear && <option value="">—</option>}
+      {FY_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+    </select>
+  );
+
   // ── Save ────────────────────────────────────────────────────────────────────
   const saveReport = async () => {
     if (!form.dateOfInspection) {
@@ -252,11 +279,19 @@ export default function InspectionReport() {
 
   // ── Print ───────────────────────────────────────────────────────────────────
   const handlePrint = () => {
-    const el = printRef.current;
-    if (!el) return;
+    if (!printRef.current) return;
+    // A copied <select> loses its current choice — print the chosen text instead
+    const el = printRef.current.cloneNode(true);
+    const liveSelects = printRef.current.querySelectorAll('select');
+    el.querySelectorAll('select').forEach((sel, i) => {
+      const src = liveSelects[i];
+      const span = document.createElement('span');
+      span.textContent = src?.selectedOptions?.[0]?.text || '';
+      sel.replaceWith(span);
+    });
     const w = window.open('', '_blank');
     w.document.write(`<!DOCTYPE html><html><head><title>Inspection Report</title><style>
-      *{box-sizing:border-box}
+      *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
       body{font-family:Arial,sans-serif;font-size:9px;color:#000;margin:0;padding:0}
       .insp-hdr{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2.5px double #000;padding-bottom:8px;margin-bottom:0}
       .insp-hdr-left{flex:1}
@@ -267,7 +302,7 @@ export default function InspectionReport() {
       .insp-hdr-field label{font-size:9px;font-weight:700;white-space:nowrap;min-width:45px;color:#333}
       .insp-hdr-field input{border:none;border-bottom:1px solid #666;font-size:9px;font-weight:700;font-family:inherit;color:#000;background:transparent;width:100%;padding:0 1px}
       .insp-table{width:100%;border-collapse:collapse;font-size:8.5px}
-      .insp-table th{border:1px solid #000;padding:3px 5px;font-size:8px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;text-align:center;background:#1a3a6b;color:#fff}
+      .insp-table th{border:1px solid #000;padding:3px 5px;font-size:8px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;text-align:center;background:#d6e2f5;color:#000}
       .insp-table td{border:1px solid #000;padding:1.5px 5px;vertical-align:middle;color:#000;font-size:8.5px}
       td.sno{text-align:center;font-weight:700;width:35px;background:#f8f8f8;font-size:8px;color:#333}
       td.lbl{font-weight:600;width:60%;background:#fafafa}
@@ -356,6 +391,7 @@ export default function InspectionReport() {
       ['1',  'Dairy Development Unit',                       f.dairyDevelopmentUnit],
       ['2',  'Name of the Society',                          f.nameOfSociety],
       ['3',  'Date of Inspection',                           f.dateOfInspection],
+      ['',   'Financial Year',                               fyLabel(f.financialYear)],
       ['', 'MILK COLLECTION – MEMBERS', ''],
       ['4',  'Number of Members Milking Daily',              f.membersMillingCount],
       ['5',  'Quantity of Milk Collected – From Members (Ltr)', f.membersMilkQty],
@@ -516,6 +552,10 @@ export default function InspectionReport() {
             onChange={e => setF('dateOfInspection', e.target.value)}
           />
         </div>
+        <div>
+          <label>Financial Year</label>
+          {fySelect('insp-fy-sel')}
+        </div>
         <div style={{ fontSize: 10, color: '#555', alignSelf: 'flex-end', paddingBottom: 2 }}>
           {loading
             ? '⏳ Loading dairy data…'
@@ -619,6 +659,11 @@ export default function InspectionReport() {
                   onChange={e => setF('dateOfInspection', e.target.value)}
                 />
               </td>
+            </tr>
+            <tr>
+              <td className="sno"></td>
+              <td className="lbl">Financial Year (for the Previous Year sections)</td>
+              <td className="val">{fySelect('insp-fy-sel insp-fy-inline')}</td>
             </tr>
 
             {/* ── Section B: Milk Collection – Members ── */}

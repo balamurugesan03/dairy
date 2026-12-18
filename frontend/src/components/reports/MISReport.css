@@ -85,7 +85,8 @@
   text-transform: uppercase;
   letter-spacing: 0.4px;
 }
-.mis-field input {
+/* plain inputs only — Mantine date pickers keep their own padding, or the date runs under the calendar icon */
+.mis-field > input {
   border: 1px solid #ccc;
   border-radius: 3px;
   padding: 4px 7px;
@@ -93,7 +94,7 @@
   color: #222;
   background: #fafafa;
 }
-.mis-field input:focus { outline: none; border-color: #2563eb; background: #fff; }
+.mis-field > input:focus { outline: none; border-color: #2563eb; background: #fff; }
 
 .mis-filter-footer {
   display: flex;

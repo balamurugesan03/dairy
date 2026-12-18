@@ -8,6 +8,10 @@ import FarmerPayment    from '../models/FarmerPayment.js';
 import Ledger           from '../models/Ledger.js';
 import Voucher          from '../models/Voucher.js';
 import Company          from '../models/Company.js';
+import SocietyInfo      from '../models/SocietyInfo.js';
+import Item             from '../models/Item.js';
+import StockTransaction from '../models/StockTransaction.js';
+import { getCashInHandOpening } from '../utils/cashInHandOpening.js';
 import mongoose         from 'mongoose';
 
 const f2   = v => +Number(v || 0).toFixed(2);
@@ -94,7 +98,7 @@ const computeFromData = async (companyId, date) => {
       { $match: { companyId: cid, status: { $in: ['Pending', 'Partial'] } } },
       { $group: { _id: null, total: { $sum: '$balanceAmount' } } },
     ]),
-    ledgerBalanceAsOf(companyId, ['Cash in Hand', 'Cash'], end),
+    getCashInHandOpening(companyId, new Date(end.getTime() + 1)).then(r => f2(r.openingBalance)).catch(() => 0),
     ledgerBalanceAsOf(companyId, ['Bank Accounts', 'Bank'], prevMonthEnd),
   ]);
 
@@ -156,11 +160,17 @@ const computeFromData = async (companyId, date) => {
   const milkShortfallExcess    = f2(totalMilkQty - totalSalesQty);
   const dailyProfitMilkTrading = f2(totalSalesAmount - totalMilkAmount);
 
+  // Society name: Settings → Society Info first, then the company record
+  const info = await SocietyInfo.findOne({ companyId }).select('societyName societyCode city noOfStaff').lean();
+  const societyName = info?.societyName?.trim() || company?.societyName || company?.companyName || '';
+
   return {
     // Company defaults (only used when no saved value)
-    district:                     company?.district    || '',
-    nameOfSociety:                company?.societyName || company?.companyName || '',
+    district:                     company?.district    || info?.city || '',
+    society:                      societyName,
+    nameOfSociety:                societyName,
     dairyDevelopmentUnit:         company?.district    || '',
+    permanentEmployeesCount:      info?.noOfStaff || 0,
 
     // Milk collection
     membersMillingCount:          memberSet.size,
@@ -197,11 +207,105 @@ const computeFromData = async (companyId, date) => {
   };
 };
 
+// ── "Previous Year" sections (I, J, K, M) for a Financial Year ──────────────
+// fy = '2025' → 1 Apr 2025 – 31 Mar 2026; 'all' → everything up to the
+// inspection date. Default (no fy): the financial year before the inspection.
+export const fyRange = (fy, date) => {
+  const d = new Date(date);
+  if (fy === 'all') return { start: new Date(2000, 0, 1), end: new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999) };
+  let y = parseInt(fy, 10);
+  if (!Number.isInteger(y)) y = (d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1) - 1;
+  return { start: new Date(y, 3, 1), end: new Date(y + 1, 2, 31, 23, 59, 59, 999), year: y };
+};
+
+const EXPENSE_TYPES = ['Trade Expenses', 'Contingencies', 'Expense', 'Miscellaneous Expenses', 'Establishment Charges'];
+const TRADE_EXPENSE_TYPES = ['Trade Expenses'];
+const SALARY_TYPES = ['Establishment Charges'];
+const MINERAL_RE = /mineral|min\s*mix|salt/i;
+
+const computeYear = async (companyId, start, end) => {
+  const base = { companyId };
+  const df = { $gte: start, $lte: end };
+  const txnDay = { $ifNull: ['$purchaseDate', '$date'] };
+  const [collections, salesDocs, unionSlips, items, stockToEnd, stockInYear, vouchers, welfareMembers] = await Promise.all([
+    MilkCollection.find({ ...base, date: df }).select('qty amount').lean(),
+    MilkSales.find({ ...base, date: df }).select('litre amount saleMode').lean(),
+    UnionSalesSlip.find({ ...base, date: df }).select('qty amount').lean(),
+    Item.find({ ...base, status: { $ne: 'Inactive' } }).select('itemName category openingBalance purchaseRate salesRate').lean(),
+    StockTransaction.find({ ...base, referenceType: { $ne: 'Opening Balance Adjustment' }, $expr: { $lte: [txnDay, end] } })
+      .select('itemId transactionType quantity').lean(),
+    StockTransaction.find({ ...base, referenceType: { $ne: 'Opening Balance Adjustment' }, $expr: { $and: [{ $gte: [txnDay, start] }, { $lte: [txnDay, end] }] } })
+      .select('itemId transactionType referenceType quantity rate ledgerEntries').populate('ledgerEntries.ledgerId', 'ledgerName').lean(),
+    Voucher.find({ ...base, status: { $ne: 'Cancelled' }, voucherDate: df }).populate('entries.ledgerId', 'ledgerType').select('entries').lean(),
+    Farmer.countDocuments({ ...base, status: 'Active', 'identityDetails.welfareNo': { $nin: [null, ''] } }),
+  ]);
+
+  // Milk (Section I)
+  const purQ = collections.reduce((s, c) => s + (c.qty || 0), 0);
+  const purA = collections.reduce((s, c) => s + (c.amount || 0), 0);
+  const mode = { LOCAL: [0, 0], CREDIT: [0, 0], SAMPLE: [0, 0] };
+  salesDocs.forEach(x => { if (mode[x.saleMode]) { mode[x.saleMode][0] += x.litre || 0; mode[x.saleMode][1] += x.amount || 0; } });
+  const uniQ = unionSlips.reduce((s, u) => s + (u.qty || 0), 0);
+  const uniA = unionSlips.reduce((s, u) => s + (u.amount || 0), 0);
+  const saleQ = mode.LOCAL[0] + mode.CREDIT[0] + mode.SAMPLE[0] + uniQ;
+  const saleA = mode.LOCAL[1] + mode.CREDIT[1] + mode.SAMPLE[1] + uniA;
+
+  // Cattle feed (Section J) — Stock Register rules; minerals left out
+  const cf = new Map(items.filter(it => !(MINERAL_RE.test(it.category || '') || MINERAL_RE.test(it.itemName || '')))
+    .map(it => [String(it._id), it]));
+  const qtyAtEnd = new Map([...cf].map(([id, it]) => [id, Number(it.openingBalance || 0)]));
+  stockToEnd.forEach(t => {
+    const id = String(t.itemId);
+    if (qtyAtEnd.has(id)) qtyAtEnd.set(id, qtyAtEnd.get(id) + (t.transactionType === 'Stock In' ? 1 : -1) * (t.quantity || 0));
+  });
+  let cfClosing = 0;
+  qtyAtEnd.forEach((q, id) => { const it = cf.get(id); cfClosing += q * (it.purchaseRate || it.salesRate || 0); });
+  let cfPurch = 0, cfSales = 0, cfCommission = 0;
+  stockInYear.forEach(t => {
+    if (!cf.has(String(t.itemId)) || t.referenceType === 'Return' || t.referenceType === 'Opening') return;
+    const q = t.quantity || 0;
+    if (t.transactionType === 'Stock In') {
+      cfPurch += q * (t.rate || 0);
+      (t.ledgerEntries || []).forEach(le => {
+        if (/cattle\s*feed\s*commission/i.test(le.ledgerId?.ledgerName || '')) cfCommission += (le.amount || 0) * q;
+      });
+    } else if (t.transactionType === 'Stock Out') cfSales += q * (t.rate || 0);
+  });
+
+  // Expenses (Section K) — debit postings to expense ledgers in the year
+  const dr = (types) => vouchers.reduce((s, v) => s + (v.entries || [])
+    .filter(e => types.includes(e.ledgerId?.ledgerType)).reduce((a, e) => a + (e.debitAmount || 0) - (e.creditAmount || 0), 0), 0);
+
+  return {
+    prevYearMilkPurchaseQty:        f2(purQ),
+    prevYearMilkPurchasePrice:      f2(purA),
+    prevYearLocalSalesQty:          f2(mode.LOCAL[0]),
+    prevYearLocalSalesPrice:        f2(mode.LOCAL[1]),
+    prevYearSchoolSalesQty:         f2(mode.CREDIT[0]),
+    prevYearSchoolSalesPrice:       f2(mode.CREDIT[1]),
+    prevYearProductionUnitQty:      f2(mode.SAMPLE[0]),
+    prevYearProductionUnitPrice:    f2(mode.SAMPLE[1]),
+    prevYearDairySalesQty:          f2(uniQ),
+    prevYearDairySalesPrice:        f2(uniA),
+    prevYearMilkShortfallExcess:    f2(purQ - saleQ),
+    prevYearMilkProcurementProfit:  f2(saleA - purA),
+    prevYearCattleFeedStock:        f2(cfClosing),
+    prevYearCattleFeedPurchasePrice:   f2(cfPurch),
+    prevYearCattleFeedSalesPrice:      f2(cfSales),
+    prevYearCattleFeedClosingStock:    f2(cfClosing),
+    prevYearCattleFeedSalesCommission: f2(cfCommission),
+    prevYearTradeExpenses:          f2(dr(TRADE_EXPENSE_TYPES)),
+    totalSalaryExpenses:            f2(dr(SALARY_TYPES)),
+    totalOperatingExpenses:         f2(dr(EXPENSE_TYPES)),
+    welfareFundMembersCount:        welfareMembers,
+  };
+};
+
 // ── GET /api/inspection-report?date=YYYY-MM-DD ───────────────────────────────
 export const getInspectionReport = async (req, res) => {
   try {
     const companyId = req.companyId;
-    const { date }  = req.query;
+    const { date, fy }  = req.query;
 
     if (!date) {
       const reports = await InspectionReport.find({ companyId })
@@ -219,8 +323,15 @@ export const getInspectionReport = async (req, res) => {
       dateOfInspection: { $gte: start, $lte: end },
     }).lean();
 
-    // 2. Live computed data from dairy transactions
-    const live = await computeFromData(companyId, date);
+    // 2. Live computed data from dairy transactions, plus the Financial Year
+    //    figures for the "Previous Year" sections (query fy, else the saved
+    //    one, else the year before the inspection)
+    const fyChoice = fy || saved?.financialYear || '';
+    const range = fyRange(fyChoice, date);
+    const [live, yearLive] = await Promise.all([
+      computeFromData(companyId, date),
+      computeYear(companyId, range.start, range.end),
+    ]);
 
     // 3. Merge: saved non-zero values override computed; always re-compute totals
     const pick = (savedVal, liveVal) => {
@@ -229,13 +340,25 @@ export const getInspectionReport = async (req, res) => {
       return liveVal;
     };
 
+    // Every saved field comes back (sections H – O used to be dropped on
+    // reload); computed values fill whatever was never entered.
+    const yearFields = {};
+    // A different year picked than the one saved -> that year's figures replace the saved ones
+    const freshYear = !!fy && fy !== (saved?.financialYear || '');
+    Object.keys(yearLive).forEach(k => { yearFields[k] = freshYear ? yearLive[k] : pick(saved?.[k], yearLive[k]); });
+    const { companyId: _c, __v: _v, createdAt: _ca, updatedAt: _ua, ...savedRest } = saved || {};
+
     const data = {
+      ...savedRest,
+      ...yearFields,
+      permanentEmployeesCount:      pick(saved?.permanentEmployeesCount, live.permanentEmployeesCount),
+      financialYear:                fy || saved?.financialYear || String(range.year ?? 'all'),
       _id:                          saved?._id   || null,
       dateOfInspection:             date,
 
       // Text fields: saved first, then company defaults
       district:             saved?.district          || live.district,
-      society:              saved?.society            || '',
+      society:              saved?.society            || live.society,
       dairyDevelopmentUnit: saved?.dairyDevelopmentUnit || live.dairyDevelopmentUnit,
       nameOfSociety:        saved?.nameOfSociety       || live.nameOfSociety,
 

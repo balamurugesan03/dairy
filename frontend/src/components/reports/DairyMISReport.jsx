@@ -203,7 +203,7 @@ export default function DairyMISReport() {
     win.document.write(`
       <html><head><title>DDD MIS Report</title>
       <style>
-        *{box-sizing:border-box}
+        *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
         body{font-family:Arial,sans-serif;font-size:9px;color:#000;margin:8mm;padding:0}
         .ddd-hdr{text-align:center;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:4px}
         .ddd-hdr-line1{font-size:13px;font-weight:900;letter-spacing:1.5px;text-transform:uppercase;color:#1a3a6b}
@@ -212,12 +212,22 @@ export default function DairyMISReport() {
         .ddd-info-cell{padding:2px 5px;border-right:1px solid #000;font-size:8.5px;font-weight:600}
         .ddd-info-cell:last-child{border-right:none}
         .ddd-info-cell input{border:none;outline:none;background:transparent;font-size:8.5px;font-weight:700;color:#000;width:90px}
-        .ddd-sec{background:#1a3a6b;color:#fff;font-weight:800;font-size:9px;text-transform:uppercase;letter-spacing:0.8px;padding:3px 6px;text-align:center;border:1px solid #000;margin-top:5px}
-        .ddd-sec-red{background:#8b0000;color:#fff;font-weight:800;font-size:9px;text-transform:uppercase;letter-spacing:0.8px;padding:3px 6px;text-align:center;border:1px solid #000;margin-top:5px}
+        /* Headings print as black text on a light tint — white-on-dark vanished
+           whenever the browser dropped background colours */
+        .ddd-sec{background:#d6e2f5;color:#000;font-weight:800;font-size:10px;text-transform:uppercase;letter-spacing:0.8px;padding:3px 6px;text-align:center;border:1.5px solid #000;margin-top:6px}
+        .ddd-sec-red{background:#f6d5d5;color:#000;font-weight:800;font-size:10px;text-transform:uppercase;letter-spacing:0.8px;padding:3px 6px;text-align:center;border:1.5px solid #000;margin-top:6px}
         .ddd-sec-sub{background:#c5d8f5;color:#000;font-weight:700;font-size:9px;text-transform:uppercase;padding:2px 6px;text-align:center;border:1px solid #000;border-top:none}
         table{width:100%;border-collapse:collapse;font-size:8.5px;border:1px solid #000}
         th{background:#d9e8ff;border:1px solid #000;padding:2px 4px;text-align:center;font-weight:800;font-size:8px;text-transform:uppercase;white-space:nowrap}
-        th.red{background:#ffe0e0}
+        th.red,.ddd-th-red{background:#ffe0e0}
+        th,.ddd-th,.ddd-th-red{color:#000 !important}
+        .ddd-td-sl{text-align:center;font-weight:700;width:28px}
+        .ddd-td-lbl{text-align:left;font-weight:600}
+        .ddd-td-num{text-align:right}
+        .ddd-td-ctr{text-align:center}
+        .ddd-td-tot{background:#f0f4ff;font-weight:800}
+        .ddd-td-srow{background:#fff8dc;font-weight:700}
+        .ddd-hdr-line1{color:#000 !important}
         td{border:1px solid #000;padding:1px 3px;font-size:8.5px;color:#000;vertical-align:middle}
         .sl{text-align:center;font-weight:700;width:28px}
         .lbl{text-align:left;font-weight:600}

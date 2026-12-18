@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import {
   Box, Paper, Title, Text, Group, Stack, Badge, Button, Divider,
   Grid, Card, ThemeIcon, NumberInput, SegmentedControl, Alert,
-  Loader, Center, Tooltip, TextInput
+  Loader, Center, Tooltip, Select
 } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
 import { notifications } from '@mantine/notifications';
@@ -82,6 +82,9 @@ export default function PaymentSettings() {
   // Year (Settings → Financial Year), else 1 April of the current year — the same
   // rule the reports use (backend utils/cashInHandOpening.js).
   const [activeFy, setActiveFy] = useState(null);
+  // Start year chosen for the FY opening (2025 = 2025-2026). null = follow the
+  // Active Financial Year. Any year from 2000 can be picked for back data.
+  const [fyYear, setFyYear] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -97,20 +100,31 @@ export default function PaymentSettings() {
       setAcStartBalanceType(d.accountStartDateOpeningBalanceType ?? 'Dr');
       setFyOpeningBalance(d.financialYearOpeningBalance ?? 0);
       setFyOpeningBalanceType(d.financialYearOpeningBalanceType ?? 'Dr');
+      setFyYear(Number.isInteger(d.financialYearOpeningBalanceYear) ? d.financialYearOpeningBalanceYear : null);
     }
     setLoading(false);
   }, []);
 
   useEffect(() => { load(); }, [load]);
 
-  // "2026-2027 (from 01/04/2026)" — Active Financial Year, else the current April–March year
-  const fyDisplay = (() => {
-    const fmt = (d) => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
-    if (activeFy?.startDate) return `${activeFy.name || 'Financial Year'} (from ${fmt(activeFy.startDate)})`;
+  // Default year: the Active Financial Year, else the current April–March year
+  const currentFyStartYear = (() => {
     const now = new Date();
-    const y = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
-    return `${y}-${y + 1} (from ${fmt(new Date(y, 3, 1))})`;
+    return now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
   })();
+  const defaultFyYear = activeFy?.startDate ? new Date(activeFy.startDate).getFullYear() : currentFyStartYear;
+  const selectedFyYear = fyYear ?? defaultFyYear;
+
+  // 2000-2001 … next year, newest first
+  const fyOptions = (() => {
+    const last = Math.max(currentFyStartYear + 1, defaultFyYear, selectedFyYear);
+    const list = [];
+    for (let y = last; y >= 2000; y -= 1) list.push({ value: String(y), label: `${y}-${y + 1}` });
+    return list;
+  })();
+
+  // "2026-2027 (from 01/04/2026)"
+  const fyDisplay = `${selectedFyYear}-${selectedFyYear + 1} (from 01/04/${selectedFyYear})`;
 
   const handleSave = async () => {
     setSaving(true);
@@ -122,6 +136,7 @@ export default function PaymentSettings() {
       accountStartDateOpeningBalanceType:  acStartBalanceType,
       financialYearOpeningBalance:         fyOpeningBalance,
       financialYearOpeningBalanceType:     fyOpeningBalanceType,
+      financialYearOpeningBalanceYear:     fyYear,
     });
     setSaving(false);
 
@@ -309,12 +324,20 @@ export default function PaymentSettings() {
                 <Grid gutter="sm">
                   {/* 1. Financial Year — the year this opening balance is for */}
                   <Grid.Col span={{ base: 12, sm: 6 }}>
-                    <TextInput
+                    <Select
                       label="Financial Year"
-                      value={fyDisplay}
-                      readOnly
+                      data={fyOptions}
+                      value={String(selectedFyYear)}
+                      onChange={(v) => {
+                        if (!v) return;
+                        const y = Number(v);
+                        setFyYear(y === defaultFyYear ? null : y);
+                      }}
+                      searchable
+                      allowDeselect={false}
+                      maxDropdownHeight={260}
                       leftSection={<IconCalendarEvent size={16} />}
-                      description={activeFy ? 'Active Financial Year (Settings → Financial Year)' : 'No Active Financial Year — 1 April of the current year is used'}
+                      description={`Opening stands on 01/04/${selectedFyYear}${fyYear === null ? (activeFy ? ' — Active Financial Year' : ' — current year') : ''}`}
                     />
                   </Grid.Col>
                   {/* 2. Account Start Date */}

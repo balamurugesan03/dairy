@@ -188,7 +188,7 @@ export const printRDStatement = (opts) => {
   const { columnFormat, companyName } = opts;
   const { orientation, fontSize } = rdPageSpec(columnFormat);
   openA4Print({
-    title: `Receipt and Disbursements – ${companyName}`,
+    title: `Receipt and Disbursement (R&D) – ${companyName}`,
     orientation,
     css: RD_CSS,
     bodyHtml: `<div class="rd-doc" style="--rd-fs:${fontSize}">${rdDocHtml(opts)}</div>`

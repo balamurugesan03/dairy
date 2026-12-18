@@ -87,6 +87,18 @@
   outline: none;
 }
 .insp-filter input[type="date"]:focus { border-color: #2563eb; }
+.insp-fy-sel {
+  border: 1px solid #ccc;
+  padding: 6px 8px;
+  font-size: 12px;
+  color: #222;
+  background: #fafafa;
+  min-width: 130px;
+  outline: none;
+}
+.insp-fy-sel:focus { border-color: #2563eb; }
+.insp-fy-inline { min-width: 120px; padding: 2px 6px; background: transparent; }
+@media print { .insp-fy-inline { border: none; -webkit-appearance: none; appearance: none; } }
 
 /* ── Status Messages ── */
 .insp-msg {

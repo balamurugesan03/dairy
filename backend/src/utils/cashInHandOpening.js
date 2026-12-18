@@ -77,7 +77,7 @@ const getCashOpeningBasis = async (companyIdRaw) => {
   const { default: DairySettings } = await import('../models/DairySettings.js');
   const settings = await DairySettings.findOne({ companyId: companyIdRaw })
     .select('accountStartDate accountStartDateOpeningBalance accountStartDateOpeningBalanceType '
-      + 'financialYearOpeningBalance financialYearOpeningBalanceType lastUpdatedBy').lean();
+      + 'financialYearOpeningBalance financialYearOpeningBalanceType financialYearOpeningBalanceYear lastUpdatedBy').lean();
   if (!settings?.lastUpdatedBy) return null;
   const fyAmount = Number(settings.financialYearOpeningBalance) || 0;
   if (fyAmount !== 0) {
@@ -85,7 +85,11 @@ const getCashOpeningBasis = async (companyIdRaw) => {
       source: 'fy',
       amount: fyAmount,
       type: settings.financialYearOpeningBalanceType || 'Dr',
-      date: await getFinancialYearStart(companyIdRaw),
+      // The year chosen in Payment Settings (any year from 2000), else the
+      // Active Financial Year / current April–March year.
+      date: Number.isInteger(settings.financialYearOpeningBalanceYear)
+        ? new Date(Date.UTC(settings.financialYearOpeningBalanceYear, 3, 1))
+        : await getFinancialYearStart(companyIdRaw),
     };
   }
   return {

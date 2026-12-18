@@ -22,6 +22,7 @@ export const upsertSettings = async (req, res) => {
       accountStartDateOpeningBalanceType,
       financialYearOpeningBalance,
       financialYearOpeningBalanceType,
+      financialYearOpeningBalanceYear,
     } = req.body;
 
     const update = { lastUpdatedBy: req.user?.displayName || req.company?.companyName || 'System' };
@@ -33,6 +34,10 @@ export const upsertSettings = async (req, res) => {
     if (accountStartDateOpeningBalanceType !== undefined)  update.accountStartDateOpeningBalanceType = accountStartDateOpeningBalanceType;
     if (financialYearOpeningBalance !== undefined)         update.financialYearOpeningBalance = financialYearOpeningBalance;
     if (financialYearOpeningBalanceType !== undefined)     update.financialYearOpeningBalanceType = financialYearOpeningBalanceType;
+    if (financialYearOpeningBalanceYear !== undefined) {
+      const y = Number(financialYearOpeningBalanceYear);
+      update.financialYearOpeningBalanceYear = financialYearOpeningBalanceYear !== null && Number.isInteger(y) && y >= 2000 && y <= 2100 ? y : null;
+    }
 
     const settings = await DairySettings.findOneAndUpdate(
       { companyId: req.companyId },

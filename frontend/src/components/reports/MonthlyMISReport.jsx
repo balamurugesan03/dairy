@@ -3,6 +3,7 @@ import { Box, Group, Button, Select, Text, Paper, Loader } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { IconPrinter, IconRefresh } from '@tabler/icons-react';
 import { reportAPI } from '../../services/api';
+import useSocietyHeader from './shared/useSocietyHeader';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const MONTHS = [
@@ -83,6 +84,8 @@ export default function MonthlyMISReport() {
   const [form,    setForm]    = useState(INIT());
   const [loading, setLoading] = useState(false);
   const printRef = useRef(null);
+  // Society name / code / place from Settings → Society Info
+  const society = useSocietyHeader();
 
   const set = (k, v) => setForm(prev => ({ ...prev, [k]: v }));
 
@@ -143,7 +146,7 @@ export default function MonthlyMISReport() {
       onChange={readOnly ? undefined : (e => set(fld, e.target.value))}
       style={{
         border: 'none', borderBottom: '1px dotted #444',
-        outline: 'none', width: w, fontSize: 8,
+        outline: 'none', width: w, fontSize: 'var(--mis-fs)',
         fontFamily: '"Times New Roman", serif',
         background: readOnly ? '#f5f5f5' : 'transparent',
         textAlign: align, padding: '0 2px',
@@ -160,10 +163,10 @@ export default function MonthlyMISReport() {
   );
 
   // Styles
-  const SH  = { background: '#000', color: '#fff', fontWeight: 'bold', fontSize: 8, padding: '2px 4px', colSpan: 2 };
-  const SSH = { background: '#ddd', fontWeight: 'bold', fontSize: 8, padding: '1px 3px' };
-  const LC  = { fontSize: 8, padding: '1px 3px', width: '58%', fontFamily: '"Times New Roman", serif' };
-  const VC  = { fontSize: 8, padding: '1px 3px', width: '42%', textAlign: 'center', fontFamily: '"Times New Roman", serif' };
+  const SH  = { background: '#000', color: '#fff', fontWeight: 'bold', fontSize: 'var(--mis-fs)', padding: '2px 4px', colSpan: 2 };
+  const SSH = { background: '#ddd', fontWeight: 'bold', fontSize: 'var(--mis-fs)', padding: 'var(--mis-pad)' };
+  const LC  = { fontSize: 'var(--mis-fs)', padding: 'var(--mis-pad)', width: '58%', fontFamily: '"Times New Roman", serif' };
+  const VC  = { fontSize: 'var(--mis-fs)', padding: 'var(--mis-pad)', width: '42%', textAlign: 'center', fontFamily: '"Times New Roman", serif' };
   const TH  = { ...SSH, textAlign: 'center' };
 
   return (
@@ -175,11 +178,18 @@ export default function MonthlyMISReport() {
           .mis-wrap { padding: 0 !important; }
           @page { size: A4 portrait; margin: 6mm 8mm; }
         }
+        /* Screen: larger, roomier grid. Print: the compact A4 sizes. */
+        .mis-wrap { --mis-fs: 12.5px; --mis-fs-hdr: 13px; --mis-pad: 4px 7px; max-width: 1400px; margin: 0 auto; }
+        .mis-wrap input { min-height: 20px; }
+        @media print {
+          .mis-wrap { --mis-fs: 8px; --mis-fs-hdr: 9px; --mis-pad: 1px 3px; max-width: none; }
+          .mis-wrap input { min-height: 0; }
+        }
         .mis-table { border-collapse: collapse; width: 100%; }
         .mis-table td, .mis-table th {
           border: 1px solid #000;
-          padding: 1px 3px;
-          font-size: 8px;
+          padding: var(--mis-pad);
+          font-size: var(--mis-fs);
           font-family: "Times New Roman", serif;
           vertical-align: top;
         }
@@ -191,7 +201,7 @@ export default function MonthlyMISReport() {
       {/* Controls */}
       <Paper className="mis-no-print" withBorder p="sm" mb="md">
         <Group>
-          <Text fw={700} size="md">Monthly Report (MIS) — Dairy Co-operative Society</Text>
+          <Text fw={700} size="md">MIS Report Milma — {society.societyName}</Text>
           <Select data={MONTHS} value={month} onChange={v => v && setMonth(v)} size="sm" style={{ width: 140 }} />
           <Select data={YEARS}  value={year}  onChange={v => v && setYear(v)}  size="sm" style={{ width: 90 }} />
           <Button size="sm" variant="light"
@@ -213,15 +223,25 @@ export default function MonthlyMISReport() {
         <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: 0 }}>
           <tbody>
             <tr>
-              <td style={{ border: 'none', fontSize: 9, fontFamily: '"Times New Roman", serif', padding: '1px 0' }}>
+              <td style={{ border: 'none', fontSize: 'var(--mis-fs-hdr)', fontFamily: '"Times New Roman", serif', padding: '1px 0' }}>
                 Apcos Number&nbsp;
                 <span style={{ display: 'inline-block', width: 220, borderBottom: '1px solid #000' }}>&nbsp;</span>
               </td>
             </tr>
             <tr>
-              <td style={{ border: 'none', fontSize: 9, fontFamily: '"Times New Roman", serif', padding: '1px 0' }}>
+              <td style={{ border: 'none', fontSize: 'var(--mis-fs-hdr)', fontFamily: '"Times New Roman", serif', padding: '1px 0' }}>
                 District&nbsp;
                 <span style={{ display: 'inline-block', width: 240, borderBottom: '1px solid #000' }}>&nbsp;</span>
+              </td>
+            </tr>
+            <tr>
+              <td style={{ border: 'none', textAlign: 'center', padding: '4px 0 0' }}>
+                <div style={{ fontSize: 'calc(var(--mis-fs-hdr) + 4px)', fontWeight: 'bold', fontFamily: '"Times New Roman", serif', textTransform: 'uppercase' }}>
+                  {society.societyName}
+                </div>
+                {society.societyPlace && (
+                  <div style={{ fontSize: 'var(--mis-fs-hdr)', fontFamily: '"Times New Roman", serif' }}>{society.societyPlace}</div>
+                )}
               </td>
             </tr>
             <tr>
@@ -232,9 +252,9 @@ export default function MonthlyMISReport() {
               </td>
             </tr>
             <tr>
-              <td style={{ border: 'none', fontSize: 9, fontFamily: '"Times New Roman", serif', padding: '1px 0' }}>
+              <td style={{ border: 'none', fontSize: 'var(--mis-fs-hdr)', fontFamily: '"Times New Roman", serif', padding: '1px 0' }}>
                 Society Code:&nbsp;
-                <span style={{ display: 'inline-block', width: 80, borderBottom: '1px solid #000' }}>&nbsp;</span>
+                <span style={{ display: 'inline-block', minWidth: 80, borderBottom: '1px solid #000', fontWeight: 'bold' }}>{society.societyCode || '\u00A0'}</span>
                 &emsp; Month: <strong>{monthLabel}</strong>
                 &emsp; Year: <strong>{year}</strong>
               </td>
@@ -330,10 +350,10 @@ export default function MonthlyMISReport() {
                           <td style={{ ...LC, width: '55%' }}>{label}</td>
                           <td style={{ ...VC, width: '25%' }}>
                             {isComputed
-                              ? <span style={{ fontSize: 8 }}>{rs(rawVal)}</span>
+                              ? <span style={{ fontSize: 'var(--mis-fs)' }}>{rs(rawVal)}</span>
                               : <I f={fld} align="right" />}
                           </td>
-                          <td style={{ ...VC, width: '20%', fontSize: 8 }}>
+                          <td style={{ ...VC, width: '20%', fontSize: 'var(--mis-fs)' }}>
                             {isComputed ? ps(rawVal) : (form[fld] ? ps(form[fld]) : '')}
                           </td>
                         </tr>
@@ -417,8 +437,8 @@ export default function MonthlyMISReport() {
                               ['6','PEN Programs',          'penM',           'penF'],
                             ].map(([sl, prog, mf, ff]) => (
                               <tr key={sl}>
-                                <td style={{ fontSize: 8, textAlign: 'center' }}>{sl}</td>
-                                <td style={{ fontSize: 8, padding: '1px 3px' }}>{prog}</td>
+                                <td style={{ fontSize: 'var(--mis-fs)', textAlign: 'center' }}>{sl}</td>
+                                <td style={{ fontSize: 'var(--mis-fs)', padding: 'var(--mis-pad)' }}>{prog}</td>
                                 <td style={{ textAlign: 'center' }}><I f={mf} /></td>
                                 <td style={{ textAlign: 'center' }}><I f={ff} /></td>
                               </tr>
@@ -493,15 +513,15 @@ export default function MonthlyMISReport() {
 
                     {/* Signature row */}
                     <tr>
-                      <td colSpan={2} style={{ padding: '20px 6px 4px', fontSize: 8, fontFamily: '"Times New Roman", serif' }}>
+                      <td colSpan={2} style={{ padding: '20px 6px 4px', fontSize: 'var(--mis-fs)', fontFamily: '"Times New Roman", serif' }}>
                         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                           <tbody>
                             <tr>
                               <td style={{ border: 'none', textAlign: 'center', width: '50%' }}>
-                                <div style={{ borderTop: '1px solid #000', marginTop: 28, paddingTop: 2, fontSize: 8 }}>Secretary</div>
+                                <div style={{ borderTop: '1px solid #000', marginTop: 28, paddingTop: 2, fontSize: 'var(--mis-fs)' }}>Secretary</div>
                               </td>
                               <td style={{ border: 'none', textAlign: 'center', width: '50%' }}>
-                                <div style={{ borderTop: '1px solid #000', marginTop: 28, paddingTop: 2, fontSize: 8 }}>President</div>
+                                <div style={{ borderTop: '1px solid #000', marginTop: 28, paddingTop: 2, fontSize: 'var(--mis-fs)' }}>President</div>
                               </td>
                             </tr>
                           </tbody>

@@ -105,7 +105,7 @@ const ReportsDashboard = () => {
       color: '#f9f0ff'
     },
     {
-      title: 'Receipt and Disbursements',
+      title: 'Receipt and Disbursement (R&D)',
       description: 'Summary of all receipts and disbursements',
       icon: (
         <svg viewBox="0 0 24 24" fill="none" stroke="#eb2f96">
@@ -180,7 +180,7 @@ const ReportsDashboard = () => {
       color: '#e6fffb'
     },
     {
-      title: 'Receipt and Disbursements',
+      title: 'Receipt and Disbursement (R&D)',
       description: 'Receipts & Disbursement: Single | Three Column | Classified',
       icon: (
         <svg viewBox="0 0 24 24" fill="none" stroke="#f5222d">

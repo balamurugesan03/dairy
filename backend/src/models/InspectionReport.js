@@ -5,6 +5,8 @@ const schema = new mongoose.Schema({
   dateOfInspection: { type: Date, required: true },
   district:        { type: String, default: '' },
   society:         { type: String, default: '' },
+  // Financial Year the "Previous Year" sections were taken from: '2025' = 2025-26, 'all' = all years
+  financialYear:   { type: String, default: '' },
 
   dairyDevelopmentUnit:          { type: String, default: '' },
   nameOfSociety:                 { type: String, default: '' },

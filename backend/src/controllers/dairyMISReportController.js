@@ -8,6 +8,8 @@ import StockTransaction from '../models/StockTransaction.js';
 import Voucher          from '../models/Voucher.js';
 import Ledger           from '../models/Ledger.js';
 import PaymentRegister  from '../models/PaymentRegister.js';
+import SocietyInfo      from '../models/SocietyInfo.js';
+import Company          from '../models/Company.js';
 
 // ── tiny helpers ──────────────────────────────────────────────────────────────
 const f2  = v => +Number(v || 0).toFixed(2);
@@ -67,8 +69,6 @@ export const getDDDMISReport = async (req, res) => {
       unionSlips,
       lmUnionSlips,
       allItems,
-      pTxns,
-      sTxns,
       vouchers,
       lmVouchers,
       payRegs,
@@ -84,8 +84,6 @@ export const getDDDMISReport = async (req, res) => {
       UnionSalesSlip.find({ ...base, date: df }).lean(),
       UnionSalesSlip.find({ ...base, date: ldf }).lean(),
       Item.find({ ...base }).lean(),
-      StockTransaction.find({ ...base, date: df, transactionType: 'Stock In' }).lean(),
-      StockTransaction.find({ ...base, date: df, transactionType: 'Stock Out' }).lean(),
       Voucher.find({ ...base, voucherDate: df })
         .populate('entries.ledgerId', 'ledgerName ledgerType').lean(),
       Voucher.find({ ...base, voucherDate: ldf })
@@ -234,47 +232,70 @@ export const getDDDMISReport = async (req, res) => {
     // ════════════════════════════════════════════════════════════════════════
     // SECTION 5 — Other Business (Cattle Feed & Mineral)
     // ════════════════════════════════════════════════════════════════════════
-    // Categorise items by their category field (case-insensitive matching)
-    const cfRe  = /cattle\s*feed|cf\b|cattle/i;
-    const mnRe  = /mineral|min\s*mix|salt/i;
+    // Quantities follow Inventory → Stock Register exactly:
+    //   Opening  = item opening balance + every movement before the month
+    //              + 'Opening' stock entries inside the month
+    //   Purchase = Stock In (not Return / Opening);  Sales = Stock Out (not Return)
+    //   Closing  = Opening + Purchase + Sales Return − Sales − Purchase Return
+    // dated on purchaseDate when present, else date; Opening Balance
+    // Adjustments skipped (already in item.openingBalance).
+    // Values: purchases at their bill rate, sales at their sale rate, opening /
+    // closing stock at the item's purchase rate (the Stock Register's rate).
+    // Every inventory item counts: Mineral Mixture / mineral / salt items go to
+    // "Mineral Sales", everything else is Cattle Feed (items not named
+    // "cattle feed" used to drop out, leaving the section blank).
+    const mnRe = /mineral|min\s*mix|salt/i;
+    const activeItems = allItems.filter(it => it.status !== 'Inactive');
+    const groupOf = new Map(activeItems.map(it => [String(it._id),
+      (mnRe.test(it.category || '') || mnRe.test(it.itemName || '')) ? 'mn' : 'cf']));
+    const rateOf = new Map(activeItems.map(it => [String(it._id), Number(it.purchaseRate || it.salesRate || 0)]));
+    const qty = new Map(activeItems.map(it => [String(it._id), Number(it.openingBalance || 0)]));
 
-    const cfItems = allItems.filter(it => cfRe.test(it.category || '') || cfRe.test(it.itemName || ''));
-    const mnItems = allItems.filter(it => mnRe.test(it.category || '') || mnRe.test(it.itemName || ''));
-    const cfIds   = new Set(cfItems.map(it => String(it._id)));
-    const mnIds   = new Set(mnItems.map(it => String(it._id)));
+    const txnDay = { $ifNull: ['$purchaseDate', '$date'] };
+    const [preTxns, monthTxns] = await Promise.all([
+      StockTransaction.find({ ...base, referenceType: { $ne: 'Opening Balance Adjustment' }, $expr: { $lt: [txnDay, start] } })
+        .select('itemId transactionType quantity').lean(),
+      StockTransaction.find({ ...base, referenceType: { $ne: 'Opening Balance Adjustment' },
+        $expr: { $and: [{ $gte: [txnDay, start] }, { $lte: [txnDay, end] }] } })
+        .select('itemId transactionType referenceType quantity rate').lean(),
+    ]);
+    preTxns.forEach(t => {
+      const id = String(t.itemId);
+      if (!qty.has(id)) return;
+      qty.set(id, qty.get(id) + (t.transactionType === 'Stock In' ? 1 : -1) * (t.quantity || 0));
+    });
 
-    const sumTxnAmt  = (txns, idSet) =>
-      txns.filter(t => idSet.has(String(t.itemId)))
-          .reduce((s, t) => s + (t.quantity || 0) * (t.rate || 0), 0);
-
-    const stockVal = (items) =>
-      items.reduce((s, it) => s + (it.currentBalance || 0) * (it.costPrice || it.purchasePrice || 0), 0);
-
-    const openVal = (items, purTxns, salTxns) =>
-      items.reduce((s, it) => {
-        const sid = String(it._id);
-        const pQ  = purTxns.filter(t => String(t.itemId) === sid).reduce((a, t) => a + (t.quantity || 0), 0);
-        const sQ  = salTxns.filter(t => String(t.itemId) === sid).reduce((a, t) => a + (t.quantity || 0), 0);
-        const openQ = Math.max((it.currentBalance || 0) + sQ - pQ, 0);
-        return s + openQ * (it.costPrice || it.purchasePrice || 0);
-      }, 0);
-
-    const cfPurch  = sumTxnAmt(pTxns, cfIds);
-    const mnPurch  = sumTxnAmt(pTxns, mnIds);
-    const cfSale   = sumTxnAmt(sTxns, cfIds);
-    const mnSale   = sumTxnAmt(sTxns, mnIds);
-    const cfOpen   = openVal(cfItems, pTxns, sTxns);
-    const mnOpen   = openVal(mnItems, pTxns, sTxns);
-    const cfClose  = stockVal(cfItems);
-    const mnClose  = stockVal(mnItems);
+    const tot = { cf: { open: 0, purch: 0, sale: 0, close: 0 }, mn: { open: 0, purch: 0, sale: 0, close: 0 } };
+    const openQty = new Map(qty);              // finished below with in-month Opening entries
+    const moveQty = new Map();                 // id → net in-month movement (for closing)
+    monthTxns.forEach(t => {
+      const id = String(t.itemId);
+      if (!qty.has(id)) return;
+      const g = tot[groupOf.get(id)];
+      const q = t.quantity || 0;
+      if (t.transactionType === 'Stock In') {
+        if (t.referenceType === 'Opening') { openQty.set(id, openQty.get(id) + q); return; }
+        moveQty.set(id, (moveQty.get(id) || 0) + q);
+        if (t.referenceType !== 'Return') g.purch += q * (t.rate || 0);
+      } else if (t.transactionType === 'Stock Out') {
+        moveQty.set(id, (moveQty.get(id) || 0) - q);
+        if (t.referenceType !== 'Return') g.sale += q * (t.rate || 0);
+      }
+    });
+    openQty.forEach((q, id) => {
+      const g = tot[groupOf.get(id)];
+      const rate = rateOf.get(id) || 0;
+      g.open  += q * rate;
+      g.close += (q + (moveQty.get(id) || 0)) * rate;
+    });
 
     const mk5 = (cf, mn) => ({ cattleFeeds: f2(cf), mineralSales: f2(mn), total: f2(cf + mn) });
 
     const section5 = {
-      purchasedThisMonth: mk5(cfPurch, mnPurch),
-      openingStock:       mk5(cfOpen,  mnOpen),
-      salesThisMonth:     mk5(cfSale,  mnSale),
-      closingStock:       mk5(cfClose, mnClose),
+      purchasedThisMonth: mk5(tot.cf.purch, tot.mn.purch),
+      openingStock:       mk5(tot.cf.open,  tot.mn.open),
+      salesThisMonth:     mk5(tot.cf.sale,  tot.mn.sale),
+      closingStock:       mk5(tot.cf.close, tot.mn.close),
     };
 
     // ════════════════════════════════════════════════════════════════════════
@@ -390,7 +411,12 @@ export const getDDDMISReport = async (req, res) => {
         month:       m,
         year:        y,
         reportDate:  saved?.reportDate  || '',
-        societyName: saved?.societyName || '',
+        // Saved value, else Settings → Society Info, else the company record
+        societyName: saved?.societyName
+          || (await SocietyInfo.findOne({ companyId }).select('societyName').lean())?.societyName?.trim()
+          || await Company.findById(companyId).select('societyName companyName').lean()
+            .then(c => c?.societyName || c?.companyName).catch(() => null)
+          || '',
         ...merged,
         section7: saved?.section7 || {},
         section8: saved?.section8 || {},

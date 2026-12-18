@@ -43,9 +43,12 @@ import './BrandLogo.css';
 const MilkPurchase = lazy(() => import('../daily-collections/MilkPurchase'));
 const MilkSales    = lazy(() => import('../daily-collections/MilkSales'));
 const CashBookEntry = lazy(() => import('../accounting/CashBookEntry'));
+const DayBookEntry = lazy(() => import('../accounting/DayBookEntry'));
 
 // Cash Book Entry opens as a popup (same model as Milk Purchase), never as a page
 const CASH_BOOK_ENTRY_ROUTE = '/accounting/cash-book-entry';
+// Day Book Entry (Cash Book Entry + Adjustment Entry in one) — same popup model
+const DAY_BOOK_ENTRY_ROUTE = '/accounting/day-book-entry';
 // Payment Register Detailed — same popup model; ?from=&to= are handed to the popup
 const PaymentRegisterLedger = lazy(() => import('../payments/PaymentRegisterLedger'));
 const PAYMENT_REGISTER_ROUTE = '/payments/register-ledger';
@@ -143,6 +146,7 @@ const MainLayout = () => {
     setMilkFront('purchase');
   }, []);
   const [cashBookPopupOpen, setCashBookPopupOpen] = useState(false);
+  const [dayBookEntryOpen, setDayBookEntryOpen] = useState(false);
   // null = closed; otherwise { from, to, key } (key remounts it for new dates)
   const [registerPopup, setRegisterPopup] = useState(null);
   const purchaseInFront = purchasePopupOpen && (milkFront === 'purchase' || !salesPopupOpen);
@@ -167,6 +171,12 @@ const MainLayout = () => {
     if (location.pathname === CASH_BOOK_ENTRY_ROUTE) {
       if (!canOpenScreen(CASH_BOOK_ENTRY_ROUTE, 'accounting')) return;
       setCashBookPopupOpen(true); // eslint-disable-line react-hooks/set-state-in-effect
+      navigate('/', { replace: true });
+      return;
+    }
+    if (location.pathname === DAY_BOOK_ENTRY_ROUTE) {
+      if (!canOpenScreen(DAY_BOOK_ENTRY_ROUTE, 'accounting')) return;
+      setDayBookEntryOpen(true); // eslint-disable-line react-hooks/set-state-in-effect
       navigate('/', { replace: true });
       return;
     }
@@ -504,6 +514,7 @@ const MainLayout = () => {
         { key: '/accounting/payment',     label: 'Payment Voucher' },
         { key: '/accounting/cash-book-entry', label: 'Cash Book Entry' },
         { key: '/accounting/journal',     label: 'Adjustment/Journal Entry' },
+        { key: '/accounting/day-book-entry', label: 'Day Book Entry' },
         { key: '/accounting/vouchers',    label: 'Vouchers Management' },
         {
           key: 'accounts-reports-sub',
@@ -513,13 +524,14 @@ const MainLayout = () => {
             { key: '/reports/cash-book',             label: 'Cash Book' },
             { key: '/reports/general-ledger',        label: 'General Ledger' },
             { key: '/reports/ledger-abstract',       label: 'Ledger Abstract' },
-            { key: '/accounting/outstanding',        label: 'Outstanding Report' },
-            { key: '/reports/rd-enhanced',           label: 'Receipt and Disbursements' },
+            { key: '/reports/rd-enhanced',           label: 'Receipt and Disbursement (R&D)' },
+            { key: '/reports/final-accounts',        label: 'Final Accounts' },
             { key: '/reports/milk-bill-abstract',    label: 'Milk Bill Abstract' },
+            { key: '/accounting/outstanding',        label: 'Outstanding Report' },
+            { key: '/reports/gst-report',            label: 'GST Report' },
             // Inactive: kept in the menu (greyed, not clickable) so they can be re-activated later.
             { key: '/reports/trial-balance',         label: 'Trial Balance',       inactive: true },
             { key: '/reports/receipts-payments',     label: 'Receipts & Payments', inactive: true },
-            { key: '/reports/final-accounts',        label: 'Final Accounts' },
           ]
         },
       ]
@@ -561,7 +573,7 @@ const MainLayout = () => {
       children: [
        
         { key: '/reports/mis-report',          label: 'MIS Report' },
-        { key: '/reports/monthly-mis-report',  label: 'Monthly MIS Report' },
+        { key: '/reports/monthly-mis-report',  label: 'MIS Report Milma' },
         // { key: '/reports/ddd-mis-report',   label: 'DDD MIS Report' },
         { key: '/mis-department/report',      label: 'MIS Report Department' },
         { key: '/reports/inspection-report',     label: 'Inspection Report' },
@@ -760,6 +772,7 @@ const MainLayout = () => {
     // Milk Purchase / Milk Sales open the same popups as F2 / F3
     if (MILK_POPUP_ROUTES[key]) setMilkPopup(MILK_POPUP_ROUTES[key]);
     else if (key === CASH_BOOK_ENTRY_ROUTE) setCashBookPopupOpen(true);
+    else if (key === DAY_BOOK_ENTRY_ROUTE) setDayBookEntryOpen(true);
     else if (key === PAYMENT_REGISTER_ROUTE) setRegisterPopup({ key: Date.now() });
     else navigate(key);
     if (mobileOpened) {
@@ -1360,6 +1373,38 @@ const MainLayout = () => {
         <Box data-cashbook-popup style={{ height: '100%' }}>
           <Suspense fallback={<Center h="100%"><Loader /></Center>}>
             <CashBookEntry asPopup onClose={() => setCashBookPopupOpen(false)} />
+          </Suspense>
+        </Box>
+      </Modal>
+
+      {/* Day Book Entry popup (Accounts menu) — Cash Book Entry + Adjustment Entry in one */}
+      <Modal
+        opened={dayBookEntryOpen}
+        onClose={() => setDayBookEntryOpen(false)}
+        withCloseButton={false}
+        closeOnEscape={false}
+        closeOnClickOutside={false}
+        returnFocus={false}
+        centered
+        radius="md"
+        padding={0}
+        size="97vw"
+        zIndex={220}
+        transitionProps={{ transition: 'fade', duration: 120 }}
+        overlayProps={{ backgroundOpacity: 0.55, blur: 2 }}
+        styles={{
+          content: {
+            height: '95vh', maxHeight: '95vh',
+            display: 'flex', flexDirection: 'column', overflow: 'hidden',
+            border: '3px solid #6d28d9',
+            boxShadow: '0 24px 60px rgba(15,23,42,0.45)',
+          },
+          body: { flex: 1, minHeight: 0, padding: 0, overflowY: 'auto', overflowX: 'hidden' },
+        }}
+      >
+        <Box data-daybook-entry-popup style={{ height: '100%' }}>
+          <Suspense fallback={<Center h="100%"><Loader /></Center>}>
+            <DayBookEntry asPopup onClose={() => setDayBookEntryOpen(false)} />
           </Suspense>
         </Box>
       </Modal>

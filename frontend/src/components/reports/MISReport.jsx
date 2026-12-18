@@ -161,11 +161,11 @@ export default function MISReport() {
         <div className="mis-filter-grid">
           <div className="mis-field">
             <label>From Date</label>
-            <DateField value={fromDate} onChange={e => setFromDate(e.target.value)} />
+            <DateField size="xs" value={fromDate} onChange={e => setFromDate(e.target.value)} />
           </div>
           <div className="mis-field">
             <label>To Date</label>
-            <DateField value={toDate} onChange={e => setToDate(e.target.value)} />
+            <DateField size="xs" value={toDate} onChange={e => setToDate(e.target.value)} />
           </div>
           <div className="mis-field">
             <label>Milk Code</label>
@@ -173,7 +173,7 @@ export default function MISReport() {
           </div>
           <div className="mis-field">
             <label>Report Date</label>
-            <DateField value={reportDate} onChange={e => setReportDate(e.target.value)} />
+            <DateField size="xs" value={reportDate} onChange={e => setReportDate(e.target.value)} />
           </div>
         </div>
         <div className="mis-filter-footer">

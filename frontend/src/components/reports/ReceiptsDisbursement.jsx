@@ -81,7 +81,7 @@ const ReceiptsDisbursement = () => {
       });
       setReportData(res?.data || res);
     } catch (err) {
-      message.error(err.message || 'Failed to fetch Receipt and Disbursements');
+      message.error(err.message || 'Failed to fetch Receipt and Disbursement (R&D)');
     } finally {
       setLoading(false);
     }
@@ -156,7 +156,7 @@ const ReceiptsDisbursement = () => {
     const ws = XLSX.utils.aoa_to_sheet(rows);
     ws['!cols'] = Array(13).fill({ wch: 15 });
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Receipt and Disbursements');
+    XLSX.utils.book_append_sheet(wb, ws, 'Receipt and Disbursement');
     XLSX.writeFile(wb, `Receipt_Disbursements_${dayjs(dateRange[0]).format('DDMMYYYY')}_${dayjs(dateRange[1]).format('DDMMYYYY')}.xlsx`);
     message.success('Exported to Excel');
   };
@@ -182,7 +182,7 @@ const ReceiptsDisbursement = () => {
       <Group justify="space-between" align="center" mb="xs" wrap="wrap" gap="sm">
         <Group gap="sm">
           <ThemeIcon size={32} radius="md" color="indigo" variant="light"><IconReceipt size={18} /></ThemeIcon>
-          <Title order={4}>Receipt and Disbursements</Title>
+          <Title order={4}>Receipt and Disbursement (R&D)</Title>
         </Group>
         <Group gap="xs">
           <Button leftSection={<IconPrinter size={16} />} variant="light" color="gray" onClick={handlePrint} size="xs" disabled={!reportData}>

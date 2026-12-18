@@ -177,6 +177,7 @@ const InventoryPurchaseRegister = lazy(() => import('./components/reports/Invent
 const StockRegister = lazy(() => import('./components/reports/StockRegister'));
 const CfAbstractReport = lazy(() => import('./components/reports/CfAbstractReport'));
 const MilkBillAbstract = lazy(() => import('./components/reports/MilkBillAbstract'));
+const GSTReport = lazy(() => import('./components/reports/GSTReport'));
 const DairyAbstractReport = lazy(() => import('./components/reports/DairyAbstractReport'));
 const DairyRegisterReport = lazy(() => import('./components/reports/DairyRegisterReport'));
 const SalesmanBalanceReport = lazy(() => import('./components/reports/SalesmanBalanceReport'));
@@ -442,6 +443,7 @@ const AppContent = () => {
                 <Route path="receipt" element={<ReceiptVoucher />} />
                 <Route path="payment" element={<PaymentVoucher />} />
                 <Route path="cash-book-entry" element={null} />{/* opens as the MainLayout popup */}
+                <Route path="day-book-entry" element={null} />{/* opens as the MainLayout popup */}
                 <Route path="journal" element={<JournalVoucher />} />
                 <Route path="outstanding" element={<OutstandingReport />} />
               </Route>
@@ -565,6 +567,7 @@ const AppContent = () => {
                 <Route path="cf-abstract" element={<CfAbstractReport />} />
                 <Route path="purchase-register" element={<InventoryPurchaseRegister />} />
                 <Route path="milk-bill-abstract"    element={<MilkBillAbstract />} />
+                <Route path="gst-report"            element={<GSTReport />} />
                 <Route path="dairy-abstract"        element={<DairyAbstractReport />} />
                 <Route path="dairy-register"        element={<DairyRegisterReport />} />
                 <Route path="salesman-balance"      element={<SalesmanBalanceReport />} />

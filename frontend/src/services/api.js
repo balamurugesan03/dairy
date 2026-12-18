@@ -334,6 +334,7 @@ export const reportAPI = {
   stockRegister: (params) => api.get('/reports/stock-register', { params }).then(res => res.data).catch(handleError),
   inventoryPurchaseRegister: (params) => api.get('/reports/inventory-purchase-register', { params }).then(res => res.data).catch(handleError),
   milkBillAbstract: (params) => api.get('/reports/milk-bill-abstract', { params }).then(res => res.data).catch(handleError),
+  gstReport: (params) => api.get('/reports/gst', { params }).then(res => res.data).catch(handleError),
   dairyAbstract: (params) => api.get('/reports/dairy-abstract', { params }).then(res => res.data).catch(handleError),
   dairyRegister: (params) => api.get('/reports/dairy-register', { params }).then(res => res.data).catch(handleError),
   cooperativeRD: (params) => api.get('/reports/cooperative-rd', { params }).then(res => res.data).catch(handleError),

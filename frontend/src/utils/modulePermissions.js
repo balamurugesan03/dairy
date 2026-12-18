@@ -130,12 +130,14 @@ export const ROUTE_PERM = {
   '/accounting/journal': 'accounting.journal',
   '/accounting/vouchers': 'accounting.vouchers',
   '/accounting/cash-book-entry': 'accounting.cashBook',
+  '/accounting/day-book-entry': 'accounting.dayBook',
   '/reports/daybook': 'accounting.dayBook',
   '/reports/cash-book': 'accounting.cashBook',
   '/reports/general-ledger': 'accounting.generalLedger',
   '/reports/ledger-abstract': 'accounting.generalLedger',
   '/reports/final-accounts': 'accounting.finalAccounts',
   '/accounting/outstanding': 'accounting.outstanding',
+  '/reports/gst-report': 'accounting.gstReport',
   '/reports/rd-enhanced': 'reports.rdStatement',
   '/reports/milk-bill-abstract': 'reports.milkBillAbstract',
 
@@ -294,6 +296,7 @@ export const MODULE_GROUPS = [
       { key: 'accounting.generalLedger', label: 'General Ledger'       },
       { key: 'accounting.finalAccounts', label: 'Final Accounts'       },
       { key: 'accounting.outstanding',   label: 'Outstanding Report'   },
+      { key: 'accounting.gstReport',     label: 'GST Report'           },
     ]
   },
   {
@@ -302,7 +305,7 @@ export const MODULE_GROUPS = [
       { key: 'reports.dairyAbstract',   label: 'Dairy Abstract'           },
       { key: 'reports.dairyRegister',   label: 'Dairy Register'           },
       { key: 'reports.misReport',       label: 'MIS Report'               },
-      { key: 'reports.monthlyMIS',      label: 'Monthly MIS Report'       },
+      { key: 'reports.monthlyMIS',      label: 'MIS Report Milma'         },
       { key: 'reports.milkPurchase',    label: 'Milk Purchase Periodical Report' },
       { key: 'reports.milkStatement',   label: 'Milk Statement'           },
       { key: 'reports.milkBillAbstract',label: 'Milk Bill Abstract'       },

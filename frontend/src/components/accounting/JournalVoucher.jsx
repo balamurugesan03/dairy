@@ -214,14 +214,19 @@ const EntryPanel = ({
   );
 };
 
-const JournalVoucher = () => {
+// embedded: rendered inside Day Book Entry, which owns the date (date /
+// onDateChange) and the Back / Date / Next header; onChanged fires after a
+// save or delete so the host can refresh its own grid.
+const JournalVoucher = ({ embedded = false, date: hostDate, onDateChange, onChanged } = {}) => {
   const [loading, setLoading] = useState(false);
   const [fetchingVouchers, setFetchingVouchers] = useState(false);
   const [ledgers, setLedgers] = useState([]);
   const [vouchers, setVouchers] = useState([]);
   const [bankVouchers, setBankVouchers] = useState([]); // bank Receipt / Payment vouchers (Adjustment book)
   const [isMilkBill, setIsMilkBill] = useState(false);
-  const [voucherDate, setVoucherDate] = useState(dayjs().format('YYYY-MM-DD'));
+  const [ownDate, setOwnDate] = useState(dayjs().format('YYYY-MM-DD'));
+  const voucherDate = embedded && hostDate ? hostDate : ownDate;
+  const setVoucherDate = (v) => { if (embedded && onDateChange) onDateChange(v); else setOwnDate(v); };
   const [viewModalOpened, setViewModalOpened] = useState(false);
   const [selectedVoucher, setSelectedVoucher] = useState(null);
   const [editingVoucherId, setEditingVoucherId] = useState(null);
@@ -481,6 +486,7 @@ const JournalVoucher = () => {
       setEditingVoucherId(null);
       resetEntries();
       fetchVouchers();
+      onChanged?.();
     } catch (error) {
       message.error(error.message || `Failed to ${editingVoucherId ? 'update' : 'save'} journal voucher`);
     } finally {
@@ -495,6 +501,7 @@ const JournalVoucher = () => {
       await voucherAPI.delete(id);
       message.success('Voucher deleted successfully');
       fetchVouchers();
+      onChanged?.();
     } catch (error) {
       message.error(error.message || 'Failed to delete voucher');
     }
@@ -537,9 +544,12 @@ const JournalVoucher = () => {
   const fmtAmt = (n) => `₹ ${(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
 
 
+  const Root = embedded ? Box : Container;
+  const rootProps = embedded ? {} : { size: 1500, py: 'sm', px: 'md' };
+
   return (
     // 1500px (wider than "xl" 1320px) gives the Receipt / Payment panels more room
-    <Container size={1500} py="sm" px="md">
+    <Root {...rootProps}>
       <LoadingOverlay visible={loading} overlayProps={{ blur: 2 }} />
 
       {/* =============== HEADER AREA =============== */}
@@ -551,7 +561,9 @@ const JournalVoucher = () => {
         style={{ borderColor: '#dee2e6', background: 'linear-gradient(to right, #fafbfc, #ffffff)' }}
       >
         <Flex justify="space-between" align="center" wrap="wrap" gap="sm">
-          {/* Left: Date Picker — also drives which date's entries the grid below shows */}
+          {/* Left: Date Picker — also drives which date's entries the grid below shows
+              (Day Book Entry: its own header carries the date) */}
+          {!embedded && (
           <Group gap="sm">
             <DateField
               label="Transaction Date"
@@ -565,12 +577,13 @@ const JournalVoucher = () => {
               }}
             />
           </Group>
+          )}
 
           {/* Center: Title */}
           <Group gap={8}>
             <IconArrowsExchange size={22} color="var(--mantine-color-blue-6)" />
-            <Title order={4} c="dark.7" style={{ letterSpacing: '-0.3px' }}>
-              Adjustment Entry / Journal Entry
+            <Title order={embedded ? 5 : 4} c="dark.7" style={{ letterSpacing: '-0.3px' }}>
+              {embedded ? 'Adjustment Entry' : 'Adjustment Entry / Journal Entry'}
             </Title>
             {editingVoucherId && (
               <Badge color="orange" variant="filled" size="sm" radius="sm">Editing</Badge>
@@ -937,6 +950,7 @@ const JournalVoucher = () => {
         }
         size="md"
         centered
+        zIndex={320}  // above the Day Book Entry popup when embedded
       >
         {selectedVoucher && (
           <Stack gap="md">
@@ -1022,7 +1036,7 @@ const JournalVoucher = () => {
           </Stack>
         )}
       </Modal>
-    </Container>
+    </Root>
   );
 };
 

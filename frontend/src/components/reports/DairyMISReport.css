@@ -309,6 +309,11 @@
   .ddd-th, .ddd-th-red { font-size: 8px; padding: 2px 4px; }
   .ddd-td { font-size: 8.5px; padding: 1px 3px; }
   .ddd-sec, .ddd-sec-red, .ddd-sec-sub { margin-top: 5px; font-size: 9px; padding: 2px 5px; }
+  /* readable headings even when the browser drops background colours */
+  .ddd-report * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .ddd-sec { background: #d6e2f5; color: #000; border: 1.5px solid #000; }
+  .ddd-sec-red { background: #f6d5d5; color: #000; border: 1.5px solid #000; }
+  .ddd-hdr-line1 { color: #000; }
   .ddd-hdr-line1 { font-size: 13px; }
   .ddd-hdr-line2 { font-size: 11px; }
   .ddd-info-cell  { font-size: 9px; }

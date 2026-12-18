@@ -29,6 +29,7 @@ import {
   getTrialBalance as getDairyTrialBalance
 } from '../controllers/reportController.js';
 import { getDayBook, deleteDayBookEntry } from '../controllers/dayBookController.js';
+import { getGSTReport } from '../controllers/gstReportController.js';
 import {
   getCashBook,
   getGeneralLedger,
@@ -84,6 +85,7 @@ router.get('/stock-register', getStockRegister);
 router.get('/inventory-purchase-register', getInventoryPurchaseRegister);
 router.get('/sales-register', getSalesRegister);
 router.get('/milk-bill-abstract', getMilkBillAbstractReport);
+router.get('/gst', getGSTReport);
 router.get('/dairy-abstract', getDairyAbstractReport);
 router.get('/dairy-register', getDairyRegisterReport);
 router.get('/cooperative-rd', getCooperativeRDReport);

@@ -98,20 +98,22 @@ const LIST_ROW_H = 34;
 const SidePanel = ({
   title, icon, color, balanceLabel, balance, rows, rowCount, amountOf,
   draft, onDraftChange, onSave, onCancel, isEditing, saving, ledgerOptions,
-  ledgerRef, amountRef, narrationRef, selectedId, editingId, onSelect, onOpen, onEdit, onDelete, total, describe
+  ledgerRef, amountRef, narrationRef, selectedId, editingId, onSelect, onOpen, onEdit, onDelete, total, describe,
+  centerTitle = false
 }) => {
   const tone = TONES[color];
   const blanks = Math.max(0, rowCount - rows.length);
   const onEnter = (next) => (e) => { if (e.key === 'Enter') { e.preventDefault(); next(); } };
   return (
     <Box style={{ ...sectionBorder, borderColor: isEditing ? '#ff9800' : undefined }}>
-      <Flex justify="space-between" align="center" style={{ background: tone.head, borderBottom: `2px solid ${tone.line}`, padding: '10px 16px' }}>
-        <Group gap={8}>
+      {/* centerTitle (Day Book Entry): the title sits in the middle of its row */}
+      <Flex justify="space-between" align="center" style={{ background: tone.head, borderBottom: `2px solid ${tone.line}`, padding: '10px 16px', position: 'relative' }}>
+        <Group gap={8} style={centerTitle ? { position: 'absolute', left: '50%', transform: 'translateX(-50%)' } : undefined}>
           {icon}
           <Text fw={700} size="sm" tt="uppercase" c={`${color}.8`}>{title}</Text>
           {isEditing && <Badge color="orange" variant="filled" size="xs" radius="sm">Editing</Badge>}
         </Group>
-        <Badge variant="filled" color={color} size="sm" radius="sm">{rows.length}</Badge>
+        <Badge variant="filled" color={color} size="sm" radius="sm" ml="auto">{rows.length}</Badge>
       </Flex>
 
       {/* Entry line */}
@@ -250,8 +252,16 @@ const SidePanel = ({
 
 // asPopup: rendered inside the MainLayout popup (same model as Milk Purchase)
 // instead of as a routed page — Close then goes through onClose.
-const CashBookEntry = ({ asPopup = false, onClose }) => {
-  const [date, setDate] = useState(dayjs().format('YYYY-MM-DD'));
+// embedded: rendered inside Day Book Entry, which owns the date (date /
+// onDateChange) and the Back / Date / Next header; onChanged fires after a
+// save or delete so the host can refresh its own grid.
+const CashBookEntry = ({ asPopup = false, onClose, embedded = false, date: hostDate, onDateChange, onChanged }) => {
+  const [ownDate, setOwnDate] = useState(dayjs().format('YYYY-MM-DD'));
+  const date = embedded && hostDate ? hostDate : ownDate;
+  const setDate = (v) => {
+    const next = typeof v === 'function' ? v(date) : v;
+    if (embedded && onDateChange) onDateChange(next); else setOwnDate(next);
+  };
   const [book, setBook] = useState({ openingBalance: 0, totalReceipts: 0, totalPayments: 0, closingBalance: 0, rows: [], cashLedger: null });
   const [fetching, setFetching] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -394,6 +404,7 @@ const CashBookEntry = ({ asPopup = false, onClose }) => {
       }
       resetDraft(side);
       fetchBook();
+      onChanged?.();
     } catch (error) {
       message.error(error.message || `Failed to save ${side.toLowerCase()} voucher`);
     } finally {
@@ -424,6 +435,7 @@ const CashBookEntry = ({ asPopup = false, onClose }) => {
       if (editing?.id === row.voucher._id) resetDraft(editing.side);
       setDetailRow(null);
       fetchBook();
+      onChanged?.();
     } catch (error) {
       message.error(error.message || 'Failed to delete voucher');
     }
@@ -482,19 +494,21 @@ const CashBookEntry = ({ asPopup = false, onClose }) => {
     onOpen: setDetailRow,
     onEdit: startEdit,
     onDelete: handleDelete,
-    describe: particulars
+    describe: particulars,
+    centerTitle: embedded
   });
 
   const thStyle = { padding: '8px 10px', fontSize: '11px', fontWeight: 700, whiteSpace: 'nowrap' };
 
-  const Root = asPopup ? Box : Container;
-  const rootProps = asPopup ? { p: 'sm', style: { background: '#f8fafc', minHeight: '100%' } } : { size: 1500, py: 'sm', px: 'md' };
+  const Root = asPopup || embedded ? Box : Container;
+  const rootProps = embedded ? {} : asPopup ? { p: 'sm', style: { background: '#f8fafc', minHeight: '100%' } } : { size: 1500, py: 'sm', px: 'md' };
 
   return (
     <Root {...rootProps}>
       <LoadingOverlay visible={saving} overlayProps={{ blur: 2 }} />
 
-      {/* =============== HEADER — DATE NAVIGATION =============== */}
+      {/* =============== HEADER — DATE NAVIGATION (Day Book Entry has its own) =============== */}
+      {!embedded && (
       <Paper withBorder p="sm" mb="sm" radius="sm" style={{ borderColor: '#dee2e6', background: 'linear-gradient(to right, #fafbfc, #ffffff)' }}>
         <Flex justify="space-between" align="flex-end" wrap="wrap" gap="sm">
           <Group gap={6} align="flex-end">
@@ -545,6 +559,7 @@ const CashBookEntry = ({ asPopup = false, onClose }) => {
           </Group>
         </Flex>
       </Paper>
+      )}
 
       {/* =============== CASH (RECEIPT) | PAYMENT — SPLIT PANELS, SAME LAYOUT AS ADJUSTMENT ENTRY =============== */}
       <Grid gutter="sm" mb="sm">
@@ -726,7 +741,7 @@ const CashBookEntry = ({ asPopup = false, onClose }) => {
         title={<Group gap="xs"><IconEye size={18} /><Text fw={600} size="sm">Transaction Details</Text></Group>}
         size="lg"
         centered
-        zIndex={320}  // above the Cash Book Entry popup itself
+        zIndex={320}  // above the Cash Book Entry / Day Book Entry popup
       >
         {detailRow && (() => {
           const v = detailRow.voucher;

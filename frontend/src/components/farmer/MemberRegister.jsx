@@ -68,6 +68,9 @@ const SECTION_COLORS = {
 
 const COND_MAP = { gte: '>=', lte: '<=', eq: '=' };
 
+// ['OC', 'BC'] → [{ value: '', label: 'All' }, { value: 'OC', label: 'OC' } …]
+const withAll = (list) => [{ value: '', label: 'All' }, ...[...new Set(list.filter(Boolean))].map(v => ({ value: v, label: String(v).toUpperCase() }))];
+
 const calcAge = (dob) => {
   if (!dob) return '-';
   const d = dayjs(dob);
@@ -291,6 +294,11 @@ const MemberRegister = () => {
   };
 
   const [filters, setFilters] = useState(INIT_FILTERS);
+  // Advanced filters apply only while their tick box is ticked (same as Producer Report)
+  const INIT_TICKED = { sex: false, caste: false, occupation: false, category: false, localBody: false };
+  const [ticked, setTicked] = useState(INIT_TICKED);
+  const tick = (k) => setTicked(t => ({ ...t, [k]: !t[k] }));
+  const [options, setOptions] = useState({ castes: [], occupations: [], categories: [], localBodies: [] });
   const [data, setData]         = useState([]);
   const [loading, setLoading]   = useState(false);
   const [printing, setPrinting] = useState(false);
@@ -318,6 +326,13 @@ const MemberRegister = () => {
       })
       .catch(() => setCenters([{ value: '', label: 'ALL' }]))
       .finally(() => setCenterLoading(false));
+    // Caste / Occupation / Category / Local Body lists — the ones on record (Producer Report's source)
+    farmerAPI.getProducerReportOptions()
+      .then(res => {
+        const o = res?.data || {};
+        setOptions({ castes: o.castes || [], occupations: o.occupations || [], categories: o.categories || [], localBodies: o.localBodies || [] });
+      })
+      .catch(() => {});
   }, []);
 
   const buildParams = (overridePage, overrideLimit) => ({
@@ -326,8 +341,11 @@ const MemberRegister = () => {
     memberType:       'Member',
     activeOnly:       filters.retiredMembers ? undefined : 'true',
     collectionCenter: filters.collectionCenter || undefined,
-    gender:           filters.sex || undefined,
-    caste:            filters.caste || undefined,
+    gender:           (ticked.sex && filters.sex) || undefined,
+    caste:            (ticked.caste && filters.caste) || undefined,
+    farmerType:       (ticked.occupation && filters.occupation) || undefined,
+    cowType:          (ticked.category && filters.category) || undefined,
+    localBody:        (ticked.localBody && filters.localBody) || undefined,
     farmerNumberFrom: filters.prodFrom || undefined,
     farmerNumberTo:   filters.prodTo   || undefined,
     nameSearch:       filters.nameSearch || undefined,
@@ -352,7 +370,7 @@ const MemberRegister = () => {
       setLoading(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, sortField, sortDir, search, filters]);
+  }, [page, sortField, sortDir, search, filters, ticked]);
 
   useEffect(() => { fetchMembers(); }, [fetchMembers]);
 
@@ -366,6 +384,7 @@ const MemberRegister = () => {
 
   const handleClear = () => {
     setFilters(INIT_FILTERS);
+    setTicked(INIT_TICKED);
     setSearch('');
     setPage(1);
   };
@@ -598,7 +617,7 @@ const MemberRegister = () => {
     userSelect: 'none', borderBottom: '2px solid #e2e8f0'
   };
 
-  const SIDEBAR_W = 300;
+  const SIDEBAR_W = 340;
 
   return (
     <Box style={{ display: 'flex', height: 'calc(100vh - 56px)', overflow: 'hidden', background: '#f1f5f9' }}>
@@ -617,6 +636,43 @@ const MemberRegister = () => {
           </Group>
         </Box>
 
+        {/* Action buttons — at the top of the panel, always visible */}
+        <Box style={{ padding: '10px 12px', borderBottom: '1px solid #e2e8f0', background: '#f8fafc' }}>
+          <Stack gap={6}>
+            <Group gap={6}>
+              <Button size="xs" variant="filled" color="blue" style={{ flex: 1 }}
+                leftSection={<IconSearch size={13} />} onClick={handleDisplay} loading={loading}>
+                Display
+              </Button>
+              <Button size="xs" variant="light" color="gray" onClick={handleClear}
+                leftSection={<IconRefresh size={13} />}>
+                Clear
+              </Button>
+            </Group>
+            <Group gap={6}>
+              <Button size="xs" variant="light" color="teal" style={{ flex: 1 }}
+                leftSection={<IconDownload size={13} />} onClick={handleDownloadExcel}>
+                Download
+              </Button>
+              <Button size="xs" variant="light" color="green" style={{ flex: 1 }}
+                leftSection={<IconFileSpreadsheet size={13} />} onClick={handleExportCSV}>
+                Export
+              </Button>
+            </Group>
+            <Group gap={6}>
+              <Button size="xs" variant="light" color="violet" style={{ flex: 1 }}
+                leftSection={<IconPrinter size={13} />}
+                onClick={handlePrint} loading={printing}>
+                Print
+              </Button>
+              <Button size="xs" variant="light" color="red" style={{ flex: 1 }}
+                leftSection={<IconFileTypePdf size={13} />}
+                onClick={handleExportPDF} loading={printing}>
+                Export PDF
+              </Button>
+            </Group>
+          </Stack>
+        </Box>
         <ScrollArea style={{ flex: 1 }} p={0} scrollbarSize={4}>
           <Accordion multiple defaultValue={['center','advanced']} styles={{
             item: { border: 'none', borderBottom: '1px solid #f1f5f9' },
@@ -675,25 +731,27 @@ const MemberRegister = () => {
                 <SectionHeader color={SECTION_COLORS.advanced} icon={IconAdjustmentsHorizontal} label="Advanced Filter" />
               </Accordion.Control>
               <Accordion.Panel>
+                {/* Tick a box to switch that filter on — unticked filters are greyed out and ignored */}
                 <Stack gap={8}>
-                  <Select size="xs" label="Sex" data={SEX_OPTIONS} value={filters.sex}
-                    onChange={v => setFilters(f => ({ ...f, sex: v || '' }))} clearable
-                    styles={{ label: { fontSize: 10, fontWeight: 600, color: '#64748b' }, input: { fontSize: 12 }, option: { fontSize: 12 } }} />
-                  <Select size="xs" label="Caste" data={CASTE_OPTIONS} value={filters.caste}
-                    onChange={v => setFilters(f => ({ ...f, caste: v ?? '' }))} clearable
-                    styles={{ label: { fontSize: 10, fontWeight: 600, color: '#64748b' }, input: { fontSize: 12 }, option: { fontSize: 12 } }} />
-                  <TextInput size="xs" label="Occupation" placeholder="e.g. Farmer"
-                    value={filters.occupation}
-                    onChange={e => setFilters(f => ({ ...f, occupation: e.target.value }))}
-                    styles={{ label: { fontSize: 10, fontWeight: 600, color: '#64748b' } }} />
-                  <TextInput size="xs" label="Category" placeholder="e.g. A / B / C"
-                    value={filters.category}
-                    onChange={e => setFilters(f => ({ ...f, category: e.target.value }))}
-                    styles={{ label: { fontSize: 10, fontWeight: 600, color: '#64748b' } }} />
-                  <TextInput size="xs" label="Local Body" placeholder="Panchayat / Municipality"
-                    value={filters.localBody}
-                    onChange={e => setFilters(f => ({ ...f, localBody: e.target.value }))}
-                    styles={{ label: { fontSize: 10, fontWeight: 600, color: '#64748b' } }} />
+                  {[
+                    { key: 'sex',        label: 'Sex',        data: SEX_OPTIONS },
+                    { key: 'caste',      label: 'Caste',      data: withAll(options.castes.length ? options.castes : CASTE_OPTIONS.slice(1).map(o => o.value)) },
+                    { key: 'occupation', label: 'Occupation', data: withAll(options.occupations) },
+                    { key: 'category',   label: 'Category',   data: withAll(options.categories) },
+                    { key: 'localBody',  label: 'Local Body', data: withAll(options.localBodies.map(b => b.name)) },
+                  ].map(({ key, label, data: list }) => (
+                    <Group key={key} gap={8} wrap="nowrap" align="center">
+                      <Checkbox size="xs" checked={ticked[key]} onChange={() => tick(key)}
+                        label={<Text size="xs" fw={600} c={ticked[key] ? '#166534' : '#64748b'}>{label}</Text>}
+                        style={{ width: 104, flexShrink: 0 }} />
+                      <Select size="xs" data={list} value={filters[key]} placeholder="All"
+                        disabled={!ticked[key]} searchable allowDeselect={false}
+                        onChange={v => setFilters(f => ({ ...f, [key]: v ?? '' }))}
+                        style={{ flex: 1, minWidth: 0 }}
+                        styles={{ input: { fontSize: 12 }, option: { fontSize: 12 } }}
+                        comboboxProps={{ width: 'target', withinPortal: true }} />
+                    </Group>
+                  ))}
                 </Stack>
               </Accordion.Panel>
             </Accordion.Item>
@@ -779,43 +837,6 @@ const MemberRegister = () => {
           </Accordion>
         </ScrollArea>
 
-        {/* Sidebar Footer */}
-        <Box style={{ padding: '12px', borderTop: '1px solid #e2e8f0', background: '#f8fafc' }}>
-          <Stack gap={6}>
-            <Group gap={6}>
-              <Button size="xs" variant="filled" color="blue" style={{ flex: 1 }}
-                leftSection={<IconSearch size={13} />} onClick={handleDisplay} loading={loading}>
-                Display
-              </Button>
-              <Button size="xs" variant="light" color="gray" onClick={handleClear}
-                leftSection={<IconRefresh size={13} />}>
-                Clear
-              </Button>
-            </Group>
-            <Group gap={6}>
-              <Button size="xs" variant="light" color="teal" style={{ flex: 1 }}
-                leftSection={<IconDownload size={13} />} onClick={handleDownloadExcel}>
-                Download
-              </Button>
-              <Button size="xs" variant="light" color="green" style={{ flex: 1 }}
-                leftSection={<IconFileSpreadsheet size={13} />} onClick={handleExportCSV}>
-                Export
-              </Button>
-            </Group>
-            <Group gap={6}>
-              <Button size="xs" variant="light" color="violet" style={{ flex: 1 }}
-                leftSection={<IconPrinter size={13} />}
-                onClick={handlePrint} loading={printing}>
-                Print
-              </Button>
-            </Group>
-            <Button size="xs" variant="light" color="red" fullWidth
-              leftSection={<IconFileTypePdf size={13} />}
-              onClick={handleExportPDF} loading={printing}>
-              Export PDF
-            </Button>
-          </Stack>
-        </Box>
       </Box>
 
       {/* ══ RIGHT CONTENT AREA ════════════════════════════════════════════ */}
@@ -905,7 +926,7 @@ const MemberRegister = () => {
             boxShadow: '0 2px 12px rgba(0,0,0,0.06)'
           }}>
             <ScrollArea style={{ flex: 1 }} scrollbarSize={6} type="always">
-              <Table highlightOnHover verticalSpacing={0} style={{ fontSize: 12, minWidth: 1350 }}>
+              <Table highlightOnHover verticalSpacing={0} style={{ fontSize: 12, minWidth: 1700 }}>
                 <Table.Thead style={{ position: 'sticky', top: 0, zIndex: 10 }}>
                   <Table.Tr>
                     {[
@@ -970,45 +991,45 @@ const MemberRegister = () => {
                     return (
                       <Table.Tr key={f._id} style={{ background: isEven ? '#fff' : '#f8fafc' }}>
 
-                        <Table.Td style={{ padding: '7px 10px', color: '#94a3b8', fontWeight: 500, minWidth: 36 }}>
+                        <Table.Td style={{ padding: '7px 10px', color: '#94a3b8', fontWeight: 500, minWidth: 44 }}>
                           {(page - 1) * PAGE_SIZE + i + 1}
                         </Table.Td>
 
-                        <Table.Td style={{ padding: '7px 10px', minWidth: 100 }}>
+                        <Table.Td style={{ padding: '7px 10px', minWidth: 120 }}>
                           <Badge size="sm" variant="light" color="blue" radius="sm"
                             style={{ fontFamily: 'monospace', fontWeight: 700 }}>
                             {f.farmerNumber}
                           </Badge>
                         </Table.Td>
 
-                        <Table.Td style={{ padding: '7px 10px', minWidth: 90 }}>
+                        <Table.Td style={{ padding: '7px 10px', minWidth: 110 }}>
                           {f.memberId
                             ? <Badge size="sm" variant="dot" color="teal" radius="sm">{f.memberId}</Badge>
                             : <Text size="xs" c="dimmed">—</Text>}
                         </Table.Td>
 
                         {/* Name */}
-                        <Table.Td style={{ padding: '7px 10px', minWidth: 130 }}>
+                        <Table.Td style={{ padding: '7px 10px', minWidth: 180 }}>
                           <Text size="xs" fw={500} c="#1e293b">{f.personalDetails?.name || '—'}</Text>
                         </Table.Td>
 
-                        <Table.Td style={{ padding: '7px 10px', minWidth: 110 }}>
+                        <Table.Td style={{ padding: '7px 10px', minWidth: 150 }}>
                           <Text size="xs" c="#374151">{f.address?.houseName || '—'}</Text>
                         </Table.Td>
 
-                        <Table.Td style={{ padding: '7px 10px', minWidth: 150 }}>
-                          <Text size="xs" c="#374151" lineClamp={2} style={{ maxWidth: 160 }}>
+                        <Table.Td style={{ padding: '7px 10px', minWidth: 220 }}>
+                          <Text size="xs" c="#374151" lineClamp={2} style={{ maxWidth: 240 }}>
                             {fmtAddress(f.address) || '—'}
                           </Text>
                         </Table.Td>
 
-                        <Table.Td style={{ padding: '7px 10px', minWidth: 100 }}>
+                        <Table.Td style={{ padding: '7px 10px', minWidth: 120 }}>
                           <Text size="xs" c="#374151">
                             {f.personalDetails?.dob ? dayjs(f.personalDetails.dob).format('DD/MM/YYYY') : '—'}
                           </Text>
                         </Table.Td>
 
-                        <Table.Td style={{ padding: '7px 10px', minWidth: 50 }}>
+                        <Table.Td style={{ padding: '7px 10px', minWidth: 70 }}>
                           {age !== '-'
                             ? <Badge size="sm" variant="light"
                                 color={age < 30 ? 'green' : age < 60 ? 'yellow' : 'orange'}
@@ -1016,7 +1037,7 @@ const MemberRegister = () => {
                             : <Text size="xs" c="dimmed">—</Text>}
                         </Table.Td>
 
-                        <Table.Td style={{ padding: '7px 10px', minWidth: 70 }}>
+                        <Table.Td style={{ padding: '7px 10px', minWidth: 90 }}>
                           {f.personalDetails?.gender
                             ? <Badge size="xs" variant="outline"
                                 color={f.personalDetails.gender === 'Female' ? 'pink' : 'indigo'}
@@ -1024,32 +1045,32 @@ const MemberRegister = () => {
                             : <Text size="xs" c="dimmed">—</Text>}
                         </Table.Td>
 
-                        <Table.Td style={{ padding: '7px 10px', minWidth: 108 }}>
+                        <Table.Td style={{ padding: '7px 10px', minWidth: 130 }}>
                           <Text size="xs" c="#374151">
                             {f.admissionDate ? dayjs(f.admissionDate).format('DD/MM/YYYY') : '—'}
                           </Text>
                         </Table.Td>
 
-                        <Table.Td style={{ padding: '7px 10px', minWidth: 90, textAlign: 'right' }}>
+                        <Table.Td style={{ padding: '7px 10px', minWidth: 120, textAlign: 'right' }}>
                           <Badge size="sm" variant="filled"
                             color={totalShares > 0 ? 'blue' : 'gray'} radius="sm">
                             {totalShares || 0}
                           </Badge>
                         </Table.Td>
 
-                        <Table.Td style={{ padding: '7px 10px', minWidth: 110, textAlign: 'right' }}>
+                        <Table.Td style={{ padding: '7px 10px', minWidth: 140, textAlign: 'right' }}>
                           <Text size="xs" fw={600} c={totalShareValue > 0 ? '#1e3a5f' : '#94a3b8'}>
                             {totalShareValue > 0 ? `₹ ${totalShareValue.toFixed(2)}` : '—'}
                           </Text>
                         </Table.Td>
 
-                        <Table.Td style={{ padding: '7px 10px', minWidth: 110 }}>
+                        <Table.Td style={{ padding: '7px 10px', minWidth: 140 }}>
                           <Text size="xs" c="#374151">
                             {f.financialDetails?.resolutionNo || '—'}
                           </Text>
                         </Table.Td>
 
-                        <Table.Td style={{ padding: '7px 10px', minWidth: 108 }}>
+                        <Table.Td style={{ padding: '7px 10px', minWidth: 130 }}>
                           <Text size="xs" c="#374151">
                             {f.financialDetails?.resolutionDate
                               ? dayjs(f.financialDetails.resolutionDate).format('DD/MM/YYYY')
@@ -1057,13 +1078,13 @@ const MemberRegister = () => {
                           </Text>
                         </Table.Td>
 
-                        <Table.Td style={{ padding: '7px 10px', minWidth: 90, textAlign: 'right' }}>
+                        <Table.Td style={{ padding: '7px 10px', minWidth: 120, textAlign: 'right' }}>
                           <Text size="xs" fw={600} c={f._totalQty > 0 ? '#166534' : '#94a3b8'}>
                             {f._totalQty != null ? f._totalQty.toFixed(2) : '—'}
                           </Text>
                         </Table.Td>
 
-                        <Table.Td style={{ padding: '7px 10px', minWidth: 60, textAlign: 'center' }}>
+                        <Table.Td style={{ padding: '7px 10px', minWidth: 80, textAlign: 'center' }}>
                           {f._pouringDays != null
                             ? <Badge size="sm" variant="light" color="cyan" radius="sm">{f._pouringDays}</Badge>
                             : <Text size="xs" c="dimmed">—</Text>}

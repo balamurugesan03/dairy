@@ -57,6 +57,14 @@ const dairySettingsSchema = new mongoose.Schema(
       enum:    ['Dr', 'Cr'],
       default: 'Dr',
     },
+    // Start year of the financial year that opening stands on (2025 = 2025-2026,
+    // from 1 April 2025). Chosen in Payment Settings, any year from 2000; when
+    // unset, the Active Financial Year (else the current April–March year).
+    financialYearOpeningBalanceYear: {
+      type: Number,
+      min:  2000,
+      max:  2100,
+    },
 
     // ── Audit trail ────────────────────────────────────────────────────────
     lastUpdatedBy: { type: String },

@@ -2084,10 +2084,11 @@ export const getMISReport = async (req, res) => {
     };
 
     // ── 5. Welfare Fund Contribution ────────────────────────────────────────
-    // A: Local+Credit+School sales × 10%; B: Union sales amount × 5%; C: Producers × ₹20
-    const WF_RATE_LOCAL  = 10;   // percentage
-    const WF_RATE_UNION  = 5;    // percentage
-    const WF_RATE_MEMBER = 20;   // ₹ per milk-pouring producer
+    // A: Local+Credit+School sales × 0.5%; B: Union sales amount × 0.3%;
+    // C: member producers who poured milk in the period × ₹20 (client rule)
+    const WF_RATE_LOCAL  = 0.5;  // percentage
+    const WF_RATE_UNION  = 0.3;  // percentage
+    const WF_RATE_MEMBER = 20;   // ₹ per milk-pouring member producer
     const activeMembers  = Object.keys(memberFarmerMap).length;
     const localSalesTotal  = +(localAmt + creditAmt + sampleAmt).toFixed(2);
     const welfareLocalAmt  = +(localSalesTotal * WF_RATE_LOCAL  / 100).toFixed(2);
@@ -2101,26 +2102,46 @@ export const getMISReport = async (req, res) => {
     };
 
     // ── 6. Cattle / Feed Stock ──────────────────────────────────────────────
-    const cattleItems = await Item.find({ ...base });
-    const purchaseTxns = await StockTransaction.find({ ...base, date: dateFilter, transactionType: 'Stock In',  referenceType: 'Purchase' }).populate('itemId', 'itemName');
-    const salesTxns    = await StockTransaction.find({ ...base, date: dateFilter, transactionType: 'Stock Out', referenceType: 'Sale' }).populate('itemId', 'itemName');
+    // Same quantities as Inventory → Stock Register (getStockRegister above):
+    //   Opening  = item opening balance + every movement before the From date
+    //              + 'Opening' stock entries inside the period (Opening, not Purchase)
+    //   Purchase = Stock In (not Return / Opening);  Sales = Stock Out (not Return)
+    // Dated on purchaseDate when present, else date; Opening Balance Adjustments
+    // are skipped (already in item.openingBalance). The old figure was worked
+    // backwards from today's balance, so opening stock and purchases swapped
+    // whenever stock moved after the period.
+    const regItems = await Item.find({ ...base, status: 'Active' })
+      .select('itemName openingBalance purchaseRate salesRate').lean();
+    const regRate = new Map(regItems.map(it => [String(it._id), it.purchaseRate || it.salesRate || 0]));
+    const obQty = new Map(regItems.map(it => [String(it._id), it.openingBalance || 0]));
+    const txnDate = { $ifNull: ['$purchaseDate', '$date'] };
+    const [preStockTxns, periodStockTxns] = await Promise.all([
+      StockTransaction.find({ ...base, referenceType: { $ne: 'Opening Balance Adjustment' }, $expr: { $lt: [txnDate, start] } })
+        .select('itemId transactionType quantity').lean(),
+      StockTransaction.find({ ...base, referenceType: { $ne: 'Opening Balance Adjustment' }, $expr: { $and: [{ $gte: [txnDate, start] }, { $lte: [txnDate, end] }] } })
+        .select('itemId transactionType referenceType quantity rate salesRate').lean(),
+    ]);
+    preStockTxns.forEach(t => {
+      const id = String(t.itemId);
+      if (!obQty.has(id)) return;
+      obQty.set(id, obQty.get(id) + (t.transactionType === 'Stock In' ? 1 : -1) * (t.quantity || 0));
+    });
 
     let openingStockQty = 0, openingStockValue = 0;
     let purchaseQty = 0, purchaseAmount = 0;
     let salesQty    = 0, salesAmount    = 0;
-
-    cattleItems.forEach(it => {
-      const purchQty = purchaseTxns.filter(t => String(t.itemId?._id) === String(it._id)).reduce((s, t) => s + (t.quantity || 0), 0);
-      const saleQty  = salesTxns.filter(t => String(t.itemId?._id) === String(it._id)).reduce((s, t) => s + (t.quantity || 0), 0);
-      const closeQty = it.currentBalance || 0;
-      const openQty  = closeQty + saleQty - purchQty;
-      const cp       = it.costPrice || it.purchasePrice || 0;
-      openingStockQty   += Math.max(openQty, 0);
-      openingStockValue += Math.max(openQty, 0) * cp;
+    periodStockTxns.forEach(t => {
+      const id = String(t.itemId);
+      if (!obQty.has(id)) return;
+      const qty = t.quantity || 0;
+      if (t.transactionType === 'Stock In') {
+        if (t.referenceType === 'Opening') obQty.set(id, obQty.get(id) + qty);
+        else if (t.referenceType !== 'Return') { purchaseQty += qty; purchaseAmount += qty * (t.rate || 0); }
+      } else if (t.transactionType === 'Stock Out' && t.referenceType !== 'Return') {
+        salesQty += qty; salesAmount += qty * (t.rate || t.salesRate || 0);
+      }
     });
-
-    purchaseTxns.forEach(t => { purchaseQty += t.quantity || 0; purchaseAmount += (t.quantity || 0) * (t.rate || 0); });
-    salesTxns.forEach(t    => { salesQty    += t.quantity || 0; salesAmount    += (t.quantity || 0) * (t.rate || 0); });
+    obQty.forEach((q, id) => { openingStockQty += q; openingStockValue += q * (regRate.get(id) || 0); });
 
     const cattleFeedStock = {
       openingQty:    +openingStockQty.toFixed(2),
